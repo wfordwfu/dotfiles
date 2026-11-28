@@ -47,6 +47,7 @@ require('terminal').setup({
 local pack = require("pack")
 
 -- lazy.nvim, as a single item until every plugin has moved to lua/pack/.
+-- The performance settings keep lazy.nvim from hiding plugins added by vim.pack.
 pack.load("lazy.nvim", function()
   local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
   if not vim.uv.fs_stat(lazypath) then
@@ -60,7 +61,12 @@ pack.load("lazy.nvim", function()
     })
   end
   vim.opt.rtp:prepend(lazypath)
-  require("lazy").setup("plugins")
+  require("lazy").setup("plugins", {
+    performance = {
+      reset_packpath = false,
+      rtp = { reset = false },
+    },
+  })
 end)
 
 pack.load_all()
