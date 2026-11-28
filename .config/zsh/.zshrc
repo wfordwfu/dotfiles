@@ -107,6 +107,8 @@ zfuncs_load --run sshcontrolmaster
 
 zfuncs_periodic dotfiles-test 1d --run "$HOME/.local/bin/dotfiles-test"
 
+zfuncs_load nvimupdate && zfuncs_periodic nvim 7d --run nvimupdate
+
 zfuncs_load tmuxsetup && zfuncs_periodic tmux 1d --run tmuxsetup
 
 zfuncs_load zplugins && zfuncs_periodic plugins 1d --run zplugins update

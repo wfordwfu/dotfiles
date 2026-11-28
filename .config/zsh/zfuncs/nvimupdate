@@ -1,0 +1,10 @@
+#!/usr/bin/env zsh
+# nvimupdate: update Neovim's plugins (vim.pack) without the review screen.
+# Runs in the background through zfuncs_periodic. Changes land in
+# ~/.config/nvim/nvim-pack-lock.json, so `config diff` shows what moved.
+# To undo an update: config checkout -- ~/.config/nvim/nvim-pack-lock.json,
+# then in Neovim run :lua vim.pack.update(nil, { offline = true, target = 'lockfile' })
+nvimupdate() {
+  (( $+commands[nvim] )) || return 0
+  command nvim --headless "+lua vim.pack.update(nil, { force = true })" +qa
+}
