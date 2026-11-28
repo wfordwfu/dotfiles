@@ -43,30 +43,5 @@ require('terminal').setup({
   }
 })
 
--- Plugins: each one loads on its own, so one failing can't stop the rest.
-local pack = require("pack")
-
--- lazy.nvim, as a single item until every plugin has moved to lua/pack/.
--- The performance settings keep lazy.nvim from hiding plugins added by vim.pack.
-pack.load("lazy.nvim", function()
-  local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-  if not vim.uv.fs_stat(lazypath) then
-    vim.fn.system({
-      "git",
-      "clone",
-      "--filter=blob:none",
-      "https://github.com/folke/lazy.nvim.git",
-      "--branch=stable",
-      lazypath,
-    })
-  end
-  vim.opt.rtp:prepend(lazypath)
-  require("lazy").setup("plugins", {
-    performance = {
-      reset_packpath = false,
-      rtp = { reset = false },
-    },
-  })
-end)
-
-pack.load_all()
+-- Plugins: each file in lua/pack/ loads on its own, so one failing can't stop the rest.
+require("pack").load_all()
