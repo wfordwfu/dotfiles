@@ -160,6 +160,27 @@ nvim_survives_broken_plugin() {
   [[ $rc == 0 && $out == *'failed=zz_broken keymap=ok'* ]] || { print -r -- "${out:-exit status $rc}"; return 1 }
 }
 
+bootstrap_loads_twice() {
+  local out
+  out=$(zsh -f -c "source ${(q)HOME}/.config/zsh/bootstrap.zsh && fpath=(${(q)HOME}/.config/zsh/zfuncs) && zfuncs_load sshconfig && zfuncs_load sshconfig && print loaded-twice" 2>&1)
+  [[ $out == loaded-twice ]] || { print -r -- "$out"; return 1 }
+}
+
+dotfiles_status_reports_changes() {
+  local tmp out rc=0
+  local -a g
+  tmp=$(mktemp -d)
+  g=(git --git-dir=$tmp/.cfg --work-tree=$tmp)
+  git init -q --bare $tmp/.cfg
+  print one > $tmp/f
+  $g add f && $g -c user.name=test -c user.email=test@example.com commit -qm init
+  print two > $tmp/f
+  out=$(HOME=$tmp zsh -f -c "fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz dotfiles_status && dotfiles_status" 2>&1)
+  [[ $out == *"1 uncommitted change(s): f"* ]] || { print -r -- "$out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home paths" no_hardcoded_home
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -173,5 +194,7 @@ check "startup functions succeed on a fresh machine" startup_functions_succeed
 check "startup functions don't use the network" startup_functions_offline
 check "zfuncs call approved commands with 'command'" zfuncs_use_command_prefix
 check "nvim starts and reports a broken plugin" nvim_survives_broken_plugin
+check "zfuncs_load can load the same function twice" bootstrap_loads_twice
+check "dotfiles_status reports uncommitted changes" dotfiles_status_reports_changes
 
 exit $(( failed > 0 ))
