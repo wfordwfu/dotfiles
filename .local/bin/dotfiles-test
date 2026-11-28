@@ -169,6 +169,7 @@ bootstrap_loads_twice() {
 dotfiles_status_reports_changes() {
   local tmp out rc=0
   local -a g
+  local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   tmp=$(mktemp -d)
   g=(git --git-dir=$tmp/.cfg --work-tree=$tmp)
   git init -q --bare $tmp/.cfg

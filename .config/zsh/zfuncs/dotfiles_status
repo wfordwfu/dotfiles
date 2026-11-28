@@ -1,0 +1,11 @@
+#!/usr/bin/env zsh
+# dotfiles_status: at startup, mention uncommitted changes in the dotfiles repo,
+# for example a plugin lockfile updated by a background task.
+dotfiles_status() {
+  [[ -d $HOME/.cfg ]] || return 0
+  local -a changed
+  changed=(${(f)"$(command git --git-dir=$HOME/.cfg --work-tree=$HOME diff --name-only HEAD 2>/dev/null)"})
+  (( ${#changed} )) || return 0
+  print "dotfiles: ${#changed} uncommitted change(s): ${changed[*]}"
+  print "dotfiles: review with 'config diff', then commit"
+}
