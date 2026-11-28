@@ -6,7 +6,7 @@ This project is my attempt at a rising tide for all boats.  The goal is to make 
 
 ### Prerequsites
 
-- Homebrew - while a popular application manager for Mac, brew is quite capable on Linux as well. The install script can be found at https://brew.sh/.
+- Homebrew (strongly recommended) - while a popular application manager for Mac, brew is quite capable on Linux as well. The install script can be found at https://brew.sh/.
 - ZSH - if you are running a recent Mac, you should be running zsh already.  If Debian, you can install via APT (`sudo apt install zsh`).  You should also change your default shell (`chsh --shell $(which zsh)` or `sudo chsh -shell $(which zsh) $USER`).  It's also possible to install zsh using brew.
 - Git - Probably best to install via brew `/home/linuxbrew/.linuxbrew/bin/brew install git`
 
@@ -24,6 +24,35 @@ I may come across a better solution in the future, but prior to this I would wri
 - `config checkout`
 - `config config --local status.showUntrackedFiles no`
 
+## How it's organized
+
+- `.zshenv` only sets environment variables (mostly XDG paths).
+- `.config/zsh/.zshrc` reads top to bottom as a list of what the shell sets up. Most of the work lives in small functions it loads.
+- `.config/zsh/bootstrap.zsh` holds the shared helpers `.zshrc` relies on, and is kept small:
+  - `zfuncs_load [--run] <name>` loads a function from `zfuncs/` (and runs it with `--run`), and names the function if anything fails.
+  - `zfuncs_periodic <name> <interval> [--run] <command>` does something at most once per interval. With `--run` it runs in the background and logs to `~/.local/state/zsh/periodic/`. Without it, it prints a reminder.
+- `.config/zsh/zfuncs/` has one function per file, named after the file. Helpers start with `_`. Commands from `.config/zsh/approved-commands` are called with `command` so aliases can't change them, and anything else is checked before it's used.
+- `.config/nvim/` keeps its own settings and keymaps free of plugins. Each plugin is one file in `lua/pack/`, loaded on its own with Neovim's built-in `vim.pack`, so a broken plugin is reported and skipped instead of breaking the editor.
+
+## Keeping it current
+
+These run in the background when a new shell opens, never more than their interval:
+
+| Task | How often | What it does |
+| --- | --- | --- |
+| `dotfiles-test` | daily | runs the checks below |
+| `zplugins update` | daily | clones or pulls the zsh plugins |
+| `tmuxsetup` | daily | clones or pulls tpm |
+| `nvimupdate` | weekly | updates Neovim plugins; changes show up in `nvim-pack-lock.json` |
+
+- If a task fails, the next shell says so and shows where the log is. To re-run it, delete its `.stamp` file in `~/.local/state/zsh/periodic/`.
+- New shells also mention any uncommitted changes in the repo, for example a lockfile a background task updated. Review with `config diff`, then commit.
+- To undo a Neovim plugin update: `config checkout -- ~/.config/nvim/nvim-pack-lock.json`, then in Neovim run `:lua vim.pack.update(nil, { offline = true, target = 'lockfile' })`.
+
+## Testing
+
+`dotfiles-test` (in `.local/bin`) checks the rules above: the zfuncs structure, that startup functions work on a fresh machine without the network, and that Neovim still starts when a plugin is broken. Run it any time; it also runs daily in the background.
+
 ## Stack
 
 - [zsh](https://www.zsh.org/)
@@ -36,5 +65,4 @@ I may come across a better solution in the future, but prior to this I would wri
 - [GitHub does dotfiles](https://dotfiles.github.io)
 - [How to Store Dotfiles](https://atlassian.com/git/tutorials/dotfiles)
 - [XDG Base Directory](https://wiki.archlinux.org/title/XDG_Base_Directory)
-- [LunarVim - nvim-basic-ide](https://github.com/LunarVim/nvim-basic-ide)
 - [DevBox](https://www.jetify.com/devbox/docs/)
