@@ -1,3 +1,4 @@
+-- Your own settings first: none of these depend on a plugin.
 require "keymap"
 require "options"
 
@@ -21,21 +22,18 @@ if obsidian_path then
     })
 end
 
--- In your init.lua file
 require('terminal').setup({
-  -- Optional: Override default configuration
   width_percentage = 90,      -- Width as percentage of screen
   height_percentage = 90,     -- Height as percentage of screen
   border = 'rounded',         -- Window border style
   insert_on_open = true,      -- Enter insert mode when opening terminal
-  
+
   -- Skip patterns (when sending code to terminal)
   skip_patterns = {
     shebang = true,           -- Skip lines starting with #!
     shebang_pattern = "^%s*#!"
   },
-  
-  -- Custom keymaps
+
   keys = {
     toggle = '<Leader>tt',    -- Toggle terminal window
     send_line = '<Leader>tl', -- Send current line
@@ -45,19 +43,24 @@ require('terminal').setup({
   }
 })
 
+-- Plugins: each one loads on its own, so one failing can't stop the rest.
+local pack = require("pack")
 
-local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not vim.loop.fs_stat(lazypath) then
-  vim.fn.system({
-    "git",
-    "clone",
-    "--filter=blob:none",
-    "https://github.com/folke/lazy.nvim.git",
-    "--branch=stable",
-    lazypath,
-  })
-end
-vim.opt.rtp:prepend(lazypath)
+-- lazy.nvim, as a single item until every plugin has moved to lua/pack/.
+pack.load("lazy.nvim", function()
+  local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
+  if not vim.uv.fs_stat(lazypath) then
+    vim.fn.system({
+      "git",
+      "clone",
+      "--filter=blob:none",
+      "https://github.com/folke/lazy.nvim.git",
+      "--branch=stable",
+      lazypath,
+    })
+  end
+  vim.opt.rtp:prepend(lazypath)
+  require("lazy").setup("plugins")
+end)
 
-require("lazy").setup("plugins")
-
+pack.load_all()

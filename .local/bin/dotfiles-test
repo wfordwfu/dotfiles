@@ -145,6 +145,21 @@ zfuncs_use_command_prefix() {
   (( ${#bad} == 0 )) || { print -rl -- $bad; return 1 }
 }
 
+nvim_survives_broken_plugin() {
+  (( $+commands[nvim] )) || { print "nvim not installed, skipping"; return 0 }
+  local tmp out rc
+  tmp=$(mktemp -d)
+  cp -R "$HOME/.config/nvim" "$tmp/nvim"
+  mkdir -p "$tmp/nvim/lua/pack"
+  print 'error("broken on purpose")' > "$tmp/nvim/lua/pack/zz_broken.lua"
+  out=$(XDG_CONFIG_HOME=$tmp nvim --headless \
+    "+lua io.stdout:write('failed=' .. table.concat(require('pack').failed, ',') .. ' keymap=' .. (vim.fn.maparg('<Leader>wj', 'n') ~= '' and 'ok' or 'missing') .. '\n')" \
+    +qa 2>/dev/null)
+  rc=$?
+  rm -rf $tmp
+  [[ $rc == 0 && $out == *'failed=zz_broken keymap=ok'* ]] || { print -r -- "${out:-exit status $rc}"; return 1 }
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home paths" no_hardcoded_home
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -157,5 +172,6 @@ check "zle_plugins loads autosuggestions, then syntax highlighting" zle_plugins_
 check "startup functions succeed on a fresh machine" startup_functions_succeed
 check "startup functions don't use the network" startup_functions_offline
 check "zfuncs call approved commands with 'command'" zfuncs_use_command_prefix
+check "nvim starts and reports a broken plugin" nvim_survives_broken_plugin
 
 exit $(( failed > 0 ))
