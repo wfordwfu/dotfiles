@@ -254,6 +254,16 @@ brewgroups_lists_and_checks_names() {
   return $rc
 }
 
+zfuncs_all_loaded() {
+  local name
+  local -a loaded missing
+  loaded=(${(f)"$(grep -oE 'zfuncs_load( --run)? [A-Za-z_][A-Za-z0-9_]*' "$HOME/.config/zsh/.zshrc" | awk '{print $NF}')"})
+  for name in "$HOME"/.config/zsh/zfuncs/*(N:t); do
+    (( ${loaded[(Ie)$name]} )) || missing+=($name)
+  done
+  (( ${#missing} == 0 )) || { print -r -- "not loaded in .zshrc: ${missing[*]}"; return 1 }
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home paths" no_hardcoded_home
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -273,5 +283,6 @@ check "dotfiles_status reports untracked files in watched folders" dotfiles_stat
 check "dotfiles_status --wide also reports app folders" dotfiles_status_wide_reports_more
 check "brew groups are well-formed, with no package in two groups" brew_groups_valid
 check "brewgroups lists groups and rejects unknown names" brewgroups_lists_and_checks_names
+check "every zfunc is loaded in .zshrc" zfuncs_all_loaded
 
 exit $(( failed > 0 ))
