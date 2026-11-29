@@ -209,9 +209,10 @@ dotfiles_status_wide_reports_more() {
   tmp=$(mktemp -d)
   g=(git --git-dir=$tmp/.cfg --work-tree=$tmp)
   git init -q --bare $tmp/.cfg
-  mkdir -p $tmp/.local/bin $tmp/.config/other
+  mkdir -p $tmp/.local/bin $tmp/.config/mine $tmp/.config/other
   print one > $tmp/.local/bin/a
-  $g add .local/bin/a && $g -c user.name=test -c user.email=test@example.com commit -qm init
+  print two > $tmp/.config/mine/settings
+  $g add .local/bin/a .config/mine/settings && $g -c user.name=test -c user.email=test@example.com commit -qm init
   print secret > $tmp/.config/other/token
   out=$(HOME=$tmp zsh -f -c "fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz dotfiles_status && dotfiles_status --wide" 2>&1)
   [[ $out == *"1 untracked in .config .local: .config/other/"$'\n'* ]] || { print -r -- "$out"; rc=1 }
