@@ -220,6 +220,28 @@ dotfiles_status_wide_reports_more() {
   return $rc
 }
 
+brew_groups_valid() {
+  local dir=$HOME/.config/homebrew/groups file line pkg
+  local -a bad
+  local -A seen
+  [[ -d $dir ]] || { print "no groups folder: $dir"; return 1 }
+  for file in $dir/*.Brewfile(N); do
+    for line in ${(f)"$(<$file)"}; do
+      [[ $line =~ '^[[:space:]]*(#|$)' ]] && continue
+      if [[ ! $line =~ "^brew '([^']+)'([[:space:]]+#.*)?$" ]]; then
+        bad+=("${file:t}: unexpected line: $line")
+        continue
+      fi
+      pkg=${match[1]}
+      if [[ -n ${seen[$pkg]} ]]; then
+        bad+=("$pkg is in both ${seen[$pkg]} and ${file:t}")
+      fi
+      seen[$pkg]=${file:t}
+    done
+  done
+  (( ${#bad} == 0 )) || { print -rl -- $bad; return 1 }
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home paths" no_hardcoded_home
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -237,5 +259,6 @@ check "zfuncs_load can load the same function twice" bootstrap_loads_twice
 check "dotfiles_status reports uncommitted changes" dotfiles_status_reports_changes
 check "dotfiles_status reports untracked files in watched folders" dotfiles_status_reports_untracked
 check "dotfiles_status --wide also reports app folders" dotfiles_status_wide_reports_more
+check "brew groups are well-formed, with no package in two groups" brew_groups_valid
 
 exit $(( failed > 0 ))
