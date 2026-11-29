@@ -1,76 +1,296 @@
-#! /usr/bin/env bash
-# inspiration from https://tools.suckless.org/dmenu/scripts/
-# set prefered launcher
-PREFERED_LAUNCHER=dmenu
-# set path where urls will be stored
-URL_FILE_PATH=$HOME/Bookmarks/
-# name of file urls will be stored in
-URL_FILE_NAME=urls
+#!/usr/bin/env zsh
+# bmks: bookmarks kept as Markdown notes, in the same shape Obsidian Web Clipper uses.
+#
+# Each bookmark is one note with front matter properties:
+#   ---
+#   title: "Grafana dashboards"
+#   source: "https://grafana.example.com"
+#   created: 2026-11-29
+#   tags:
+#     - bookmark
+#     - k8s
+#   ---
+# Any note with a `source` property counts, including ones saved by Web Clipper.
+#
+# Where bookmarks live (the first that applies):
+#   $BMKS_DIR
+#   $OBSIDIAN_PATH/bookmarks
+#   ~/.local/share/bmks
+# Only notes directly in that folder are read; subfolders are left alone.
+#
+# Optional settings:
+#   BMKS_LAUNCHER   fzf or dmenu (default: fzf if installed, otherwise dmenu)
+#   BROWSER         command that opens a URL (default: open on macOS, xdg-open elsewhere)
 
-show_usage() {
-	printf "bmks: unix bookmark management that sucks less
+emulate zsh
+zmodload zsh/datetime
+
+if [[ -n $BMKS_DIR ]]; then
+  dir=$BMKS_DIR
+elif [[ -n $OBSIDIAN_PATH ]]; then
+  dir=$OBSIDIAN_PATH/bookmarks
+else
+  dir=${XDG_DATA_HOME:-$HOME/.local/share}/bmks
+fi
+
+if [[ -n $OBSIDIAN_PATH && $dir == $OBSIDIAN_PATH/* ]]; then
+  trash=$OBSIDIAN_PATH/.trash
+else
+  trash=$dir/.trash
+fi
+
+launcher=$BMKS_LAUNCHER
+if [[ -z $launcher ]]; then
+  if (( $+commands[fzf] )); then launcher=fzf; else launcher=dmenu; fi
+fi
+
+browser=$BROWSER
+if [[ -z $browser ]]; then
+  if [[ $OSTYPE == darwin* ]]; then browser=open; else browser=xdg-open; fi
+fi
+
+typeset -a titles sources paths tagsets picked
+
+_usage() {
+  cat <<EOF
+bmks: bookmarks kept as Markdown notes (Obsidian Web Clipper style)
 
 usage:
-bmks help
-	show this help message
-bmks add <url>
-	add a new bookmark
-bmks del
-	remove a bookmark
-bmks ls
-	show all bookmarks
-bmks dmenu
-	manual switch for displaying bookmarks in dmenu
-bmks fzf
-	manual switch for displaying bookmarks in fzf
+  bmks              pick bookmarks and open them (Tab marks several in fzf)
+  bmks add [url]    add a bookmark; with no url, use the one on the clipboard
+  bmks ls [tag]     list bookmarks, or only those with a tag
+  bmks copy         pick bookmarks and copy their URLs to the clipboard
+  bmks edit         pick bookmarks and open their notes in \$EDITOR
+  bmks del          pick bookmarks and move their notes to the trash
+  bmks help         show this help
 
-Configuration is done by directly editing the script. Two launchers are available (dmenu and fzf). You can specify which one to use by adding to the PREFERED_LAUNCHER variable directly in the script. Both will display a menu that will allow you to choose a bookmark and open it in your default browser.
-
-If you would prefer to have your bookmarks stored in alternate location there are also variables that can be changed for that. The default is /home/user/.bmks/urls\n"
+Bookmarks folder: $dir
+Trash folder:     $trash
+EOF
 }
 
-bmks_add() {
-	[ -z "$url" ] && printf "Error: url must be provided\n\n" && show_usage && exit 0
-	printf "Description: "
-	read description
-	[ -z "$description" ] && echo "$url" >> $URL_FILE_PATH/$URL_FILE_NAME
-	[ -n "$description" ] && echo "$description - $url" >> $URL_FILE_PATH/$URL_FILE_NAME
+_unquote() {  # strip YAML quotes from $1; result in REPLY
+  REPLY=$1
+  if [[ $REPLY == \"*\" ]]; then
+    REPLY=${REPLY[2,-2]}
+    REPLY=${REPLY//\\\"/\"}
+    REPLY=${REPLY//\\\\/\\}
+  elif [[ $REPLY == \'*\' ]]; then
+    REPLY=${REPLY[2,-2]}
+    REPLY=${REPLY//\'\'/\'}
+  fi
 }
 
-bmks_ls() {
-	bmks_check
-	cat $URL_FILE_PATH/$URL_FILE_NAME | sort
+_yaml() {  # quote $1 for YAML
+  local v=${1//\\/\\\\}
+  print -r -- "\"${v//\"/\\\"}\""
 }
 
-bmks_del() {
-	bmks_check
-	case $PREFERED_LAUNCHER in
-		dmenu) sed -i "/$(cat $URL_FILE_PATH/$URL_FILE_NAME | sort | dmenu -l $(cat $URL_FILE_PATH/$URL_FILE_NAME | wc -l))/d" $URL_FILE_PATH/$URL_FILE_NAME ;;
-		fzf) sed -i "/$(cat $URL_FILE_PATH/$URL_FILE_NAME | sort | fzf)/d" $URL_FILE_PATH/$URL_FILE_NAME ;;
-	esac
+_read_bookmarks() {  # fill titles, sources, paths, tagsets from the notes in $dir
+  local file line key val t s tg started in_tags
+  titles=() sources=() paths=() tagsets=()
+  for file in $dir/*.md(N); do
+    t= s= tg= started=0 in_tags=0
+    for line in "${(@f)$(<$file)}"; do
+      if (( ! started )); then
+        if [[ $line == --- ]]; then started=1; continue; fi
+        break
+      fi
+      [[ $line == --- ]] && break
+      if [[ $line =~ '^([A-Za-z_]+):[[:space:]]*(.*)$' ]]; then
+        key=${match[1]}
+        _unquote ${match[2]}; val=$REPLY
+        in_tags=0
+        case $key in
+          title)  t=$val ;;
+          source) s=$val ;;
+          tags)
+            if [[ -n $val ]]; then
+              val=${val#\[}; val=${val%\]}
+              tg=${(j: :)${=val//,/ }}
+            else
+              in_tags=1
+            fi
+            ;;
+        esac
+      elif (( in_tags )) && [[ $line =~ '^[[:space:]]+-[[:space:]]*(.*)$' ]]; then
+        _unquote ${match[1]}
+        tg+=" $REPLY"
+      fi
+    done
+    [[ -n $s ]] || continue
+    titles+=("${t:-${file:t:r}}")
+    sources+=("$s")
+    paths+=("$file")
+    tagsets+=("${tg# }")
+  done
 }
 
-bmks_display() {
-	bmks_check
-	case $PREFERED_LAUNCHER in
-		dmenu) cat $URL_FILE_PATH/$URL_FILE_NAME | sort | dmenu -l $(cat $URL_FILE_PATH/$URL_FILE_NAME | wc -l) | awk '{print $(NF)}' | xargs -I '{}' $BROWSER {} ;;
-		fzf) cat $URL_FILE_PATH/$URL_FILE_NAME | sort | fzf | awk '{print $(NF)}' | xargs -I '{}' $BROWSER {} ;;
-	esac
+_line() {  # display line for bookmark $1
+  local i=$1
+  REPLY="${titles[i]}  ${sources[i]}"
+  [[ -n ${tagsets[i]} ]] && REPLY+="  #${tagsets[i]// / #}"
 }
 
-bmks_check() {
-	[ ! -s $URL_FILE_PATH/$URL_FILE_NAME ] && printf "Error: No bookmarks found to display. Try adding some!\n\n" && show_usage && exit 0
+_pick() {  # let the user choose bookmarks; their indexes end up in picked
+  local -a lines
+  local i out choice
+  _read_bookmarks
+  (( ${#paths} )) || { print -u2 "bmks: no bookmarks in $dir yet. Try: bmks add <url>"; exit 1 }
+  for i in {1..${#paths}}; do _line $i; lines+=("$REPLY"); done
+  (( $+commands[$launcher] )) || { print -u2 "bmks: $launcher isn't installed"; exit 1 }
+  case $launcher in
+    fzf)   out=$(print -rl -- $lines | command fzf --multi) ;;
+    dmenu) out=$(print -rl -- $lines | command dmenu -l ${#lines}) ;;
+    *)     print -u2 "bmks: unknown launcher '$launcher' (use fzf or dmenu)"; exit 1 ;;
+  esac
+  [[ -n $out ]] || exit 0
+  picked=()
+  for choice in "${(@f)out}"; do
+    i=${lines[(ie)$choice]}
+    (( i <= ${#lines} )) && picked+=($i)
+  done
 }
 
-[ ! -d $URL_FILE_PATH ] && mkdir $URL_FILE_PATH
-[ ! -f $URL_FILE_PATH/$URL_FILE_NAME ] && touch $URL_FILE_PATH/$URL_FILE_NAME
+_clip_copy() {
+  if (( $+commands[pbcopy] )); then command pbcopy
+  elif (( $+commands[wl-copy] )); then command wl-copy
+  elif (( $+commands[xclip] )); then command xclip -selection clipboard
+  elif (( $+commands[xsel] )); then command xsel --clipboard --input
+  else print -u2 "bmks: no clipboard tool found (pbcopy, wl-copy, xclip or xsel)"; return 1
+  fi
+}
 
-case "$1" in
-	"help") show_usage ;;
-	"add") url=$2; bmks_add ;;
-	"del") bmks_del ;;
-	"ls") bmks_ls ;;
-	"dmenu") PREFERED_LAUNCHER=$1; bmks_display ;;
-	"fzf") PREFERED_LAUNCHER=$1; bmks_display ;;
-	*) bmks_display ;;
+_clip_paste() {
+  if (( $+commands[pbpaste] )); then command pbpaste
+  elif (( $+commands[wl-paste] )); then command wl-paste --no-newline
+  elif (( $+commands[xclip] )); then command xclip -o -selection clipboard
+  elif (( $+commands[xsel] )); then command xsel --clipboard --output
+  else return 1
+  fi
+}
+
+_slug() {  # lowercase, words joined by hyphens, at most 60 characters; result in REPLY
+  local s=${(L)1}
+  s=${s//[^a-z0-9]/-}
+  while [[ $s == *--* ]]; do s=${s//--/-}; done
+  s=${s#-}; s=${s%-}
+  s=${s[1,60]}; s=${s%-}
+  REPLY=$s
+}
+
+_page_title() {  # the page's <title>, as a browser would use for a bookmark; result in REPLY
+  setopt localoptions nocasematch
+  local html t
+  REPLY=
+  [[ -n $BMKS_NO_FETCH ]] && return 1
+  (( $+commands[curl] )) || return 1
+  html=$(command curl -fsSL --max-time 5 -H 'Accept: text/html' "$1" 2>/dev/null | command head -c 300000)
+  [[ $html =~ '<title[^>]*>([^<]*)</title>' ]] || return 1
+  t=${(j: :)${=match[1]}}
+  t=${t//&lt;/<}; t=${t//&gt;/>}; t=${t//&quot;/\"}
+  t=${t//&#39;/\'}; t=${t//&#x27;/\'}; t=${t//&nbsp;/ }
+  t=${t//&amp;/&}
+  REPLY=$t
+  [[ -n $REPLY ]]
+}
+
+_add() {
+  local url=$1 default title tags file n i
+  local -a taglist
+  [[ -n $url ]] || url=$(_clip_paste 2>/dev/null)
+  url=${url//[[:space:]]/}
+  if [[ ! $url =~ '^[a-zA-Z][a-zA-Z0-9+.-]*://' ]]; then
+    print -u2 "bmks: give a URL, or copy one to the clipboard first (got: '${url[1,60]}')"
+    exit 1
+  fi
+
+  _read_bookmarks
+  i=${sources[(ie)$url]}
+  if (( i <= ${#sources} )); then
+    print -u2 "bmks: already saved as '${titles[i]}' (${paths[i]})"
+    exit 1
+  fi
+
+  print -u2 "Adding: $url"
+  if _page_title "$url"; then default=$REPLY; else default=${url#*://}; fi
+  print -n -u2 "Title [$default]: "; read -r title
+  [[ -n $title ]] || title=$default
+  print -n -u2 "Tags (space separated, optional): "; read -r tags
+
+  taglist=(bookmark ${${=tags}#\#})
+  taglist=(${(u)taglist})
+
+  _slug "$title"
+  [[ -n $REPLY ]] || _slug "${url#*://}"
+  [[ -n $REPLY ]] || REPLY=bookmark
+  command mkdir -p "$dir" || exit 1
+  file="$dir/$REPLY.md"
+  n=2
+  while [[ -e $file ]]; do file="$dir/$REPLY-$n.md"; (( n++ )); done
+
+  {
+    print -- ---
+    print -r -- "title: $(_yaml $title)"
+    print -r -- "source: $(_yaml $url)"
+    print -r -- "created: $(strftime %Y-%m-%d $EPOCHSECONDS)"
+    print -- "tags:"
+    for i in $taglist; do print -r -- "  - $i"; done
+    print -- ---
+  } > "$file" || exit 1
+  print "bmks: saved $file"
+}
+
+_ls() {
+  local tag=${1#\#} i
+  _read_bookmarks
+  for i in {1..${#paths}}; do
+    if [[ -n $tag ]] && (( ! ${${(s: :)tagsets[i]}[(Ie)$tag]} )); then
+      continue
+    fi
+    _line $i
+    print -r -- $REPLY
+  done
+}
+
+_open() {
+  local i
+  _pick
+  for i in $picked; do "$browser" "${sources[i]}"; done
+}
+
+_copy() {
+  local i
+  local -a urls
+  _pick
+  for i in $picked; do urls+=("${sources[i]}"); done
+  print -rn -- "${(pj:\n:)urls}" | _clip_copy && print "bmks: copied ${#urls} URL(s)"
+}
+
+_edit() {
+  local i
+  local -a files
+  _pick
+  for i in $picked; do files+=("${paths[i]}"); done
+  ${EDITOR:-vi} $files
+}
+
+_del() {
+  local i
+  _pick
+  command mkdir -p "$trash" || exit 1
+  for i in $picked; do
+    command mv "${paths[i]}" "$trash/" && print "bmks: moved '${titles[i]}' to $trash"
+  done
+}
+
+case $1 in
+  help|-h|--help) _usage ;;
+  add)  _add "$2" ;;
+  ls)   _ls "$2" ;;
+  copy) _copy ;;
+  edit) _edit ;;
+  del)  _del ;;
+  "")   _open ;;
+  *)    print -u2 "bmks: unknown command '$1'"; _usage >&2; exit 1 ;;
 esac

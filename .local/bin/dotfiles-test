@@ -279,6 +279,32 @@ command_not_found_suggests_group() {
   return $rc
 }
 
+bmks_notes_work() {
+  local tmp out rc=0
+  local -x BMKS_DIR OBSIDIAN_PATH= BMKS_NO_FETCH=1
+  tmp=$(mktemp -d)
+  BMKS_DIR=$tmp
+  print -l -- '---' 'title: "Clipped page"' 'source: https://clipped.example/page' \
+    'author:' '  - "[[Someone]]"' 'created: 2026-11-01' 'tags:' '  - clippings' '---' 'Some content' \
+    > "$tmp/Clipped page.md"
+  print -l 'My Site: Home' 'k8s #work' | "$HOME/.local/bin/bmks" add https://example.com >/dev/null 2>&1
+
+  [[ -f $tmp/my-site-home.md ]] || { print -r -- "expected my-site-home.md, found: ${(f)$(ls $tmp)}"; rc=1 }
+
+  out=$("$HOME/.local/bin/bmks" ls 2>&1)
+  [[ $out == $'Clipped page  https://clipped.example/page  #clippings\nMy Site: Home  https://example.com  #bookmark #k8s #work' ]] ||
+    { print -r -- "ls: $out"; rc=1 }
+
+  out=$("$HOME/.local/bin/bmks" ls k8s 2>&1)
+  [[ $out == 'My Site: Home  https://example.com  #bookmark #k8s #work' ]] || { print -r -- "ls k8s: $out"; rc=1 }
+
+  out=$(print x | "$HOME/.local/bin/bmks" add https://example.com 2>&1)
+  (( $? == 1 )) && [[ $out == *"already saved"* ]] || { print -r -- "duplicate: $out"; rc=1 }
+
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home paths" no_hardcoded_home
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -300,5 +326,6 @@ check "brew groups are well-formed, with no package in two groups" brew_groups_v
 check "brewgroups lists groups and rejects unknown names" brewgroups_lists_and_checks_names
 check "every zfunc is loaded in .zshrc" zfuncs_all_loaded
 check "command_not_found_handler suggests the brew group for a missing command" command_not_found_suggests_group
+check "bmks adds, lists and filters notes, including Web Clipper ones" bmks_notes_work
 
 exit $(( failed > 0 ))
