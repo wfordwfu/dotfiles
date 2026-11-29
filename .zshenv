@@ -29,7 +29,7 @@ export KDEHOME="${XDG_CONFIG_HOME}/kde"
 export XAUTHORITY="${XDG_RUNTIME_DIR}/Xauthority"
 
 # Homebrew
-export HOMEBREW_BUNDLE_FILE="${XDG_CONFIG_HOME}/homebrew/Brewfile"
+#export HOMEBREW_BUNDLE_FILE="${XDG_CONFIG_HOME}/homebrew/Brewfile"
 export HOMEBREW_NO_ANALYTICS=1
 
 # Starship
