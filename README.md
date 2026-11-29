@@ -4,15 +4,15 @@ This project is my attempt at a rising tide for all boats.  The goal is to make 
 
 ## Getting Started
 
-### Prerequsites
+### Prerequisites
 
 - Homebrew (strongly recommended) - while a popular application manager for Mac, brew is quite capable on Linux as well. The install script can be found at https://brew.sh/.
-- ZSH - if you are running a recent Mac, you should be running zsh already.  If Debian, you can install via APT (`sudo apt install zsh`).  You should also change your default shell (`chsh --shell $(which zsh)` or `sudo chsh -shell $(which zsh) $USER`).  It's also possible to install zsh using brew.
+- ZSH - if you are running a recent Mac, you should be running zsh already.  If Debian, you can install via APT (`sudo apt install zsh`).  You should also change your default shell (`chsh --shell $(which zsh)` or `sudo chsh --shell $(which zsh) $USER`).  It's also possible to install zsh using brew.
 - Git - Probably best to install via brew `/home/linuxbrew/.linuxbrew/bin/brew install git`
 
 ### Why Homebrew?  This isn't a Mac
 
-I may come across a better solution in the future, but prior to this I would write a bunch of ansible scripts to install applications the "right" way, which typically included adding some repo to apt and a slightly different solution for yum and so forth.  This isn't a terrible solution and if it's something I want to install on a production server for instance, sure I'd probably go this way.  But in the usecase of a user space where I want to have the newest version without any hassle and install on many different distros, Homebrew works great.  The only limitation I'm aware of is the "--cask" option doesn't work on Linux, but my understanding is that is really intended to solve a Mac problem.
+I may come across a better solution in the future, but prior to this I would write a bunch of ansible scripts to install applications the "right" way, which typically included adding some repo to apt and a slightly different solution for yum and so forth.  This isn't a terrible solution and if it's something I want to install on a production server for instance, sure I'd probably go this way.  But in the use case of a user space where I want to have the newest version without any hassle and install on many different distros, Homebrew works great.  The only limitation I'm aware of is the "--cask" option doesn't work on Linux, but my understanding is that is really intended to solve a Mac problem.
 
 ### How to install
 

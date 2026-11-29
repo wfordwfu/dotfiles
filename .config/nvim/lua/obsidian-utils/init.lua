@@ -48,7 +48,7 @@ Module.process_fabricyt = function(opts)
     else
       local ok, video_data = pcall(vim.fn.json_decode, video_response)
       if not ok then
-        vim.notify('Failed to parse API reponse: ' .. video_response, vim.log.levels.ERROR)
+        vim.notify('Failed to parse API response: ' .. video_response, vim.log.levels.ERROR)
         return
       elseif video_data and video_data.items[1] and video_data.items[1].snippet then
         local snippet = video_data.items[1].snippet 
