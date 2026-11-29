@@ -242,6 +242,18 @@ brew_groups_valid() {
   (( ${#bad} == 0 )) || { print -rl -- $bad; return 1 }
 }
 
+brewgroups_lists_and_checks_names() {
+  local tmp out rc=0
+  tmp=$(mktemp -d)
+  mkdir -p $tmp/homebrew/groups
+  print -l "# alpha: first group" "brew 'one'" "brew 'two'" > $tmp/homebrew/groups/alpha.Brewfile
+  print -l "# beta: second group" "brew 'three'" > $tmp/homebrew/groups/beta.Brewfile
+  out=$(XDG_CONFIG_HOME=$tmp zsh -f -c "fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz brewgroups && brewgroups; brewgroups install nosuch; print status=\$?" 2>&1)
+  [[ $out == $'alpha (2): first group\nbeta (1): second group\n'*"no group called 'nosuch'"*'status=1' ]] || { print -r -- "$out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home paths" no_hardcoded_home
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -260,5 +272,6 @@ check "dotfiles_status reports uncommitted changes" dotfiles_status_reports_chan
 check "dotfiles_status reports untracked files in watched folders" dotfiles_status_reports_untracked
 check "dotfiles_status --wide also reports app folders" dotfiles_status_wide_reports_more
 check "brew groups are well-formed, with no package in two groups" brew_groups_valid
+check "brewgroups lists groups and rejects unknown names" brewgroups_lists_and_checks_names
 
 exit $(( failed > 0 ))

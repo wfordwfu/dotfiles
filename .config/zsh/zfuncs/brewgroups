@@ -1,0 +1,47 @@
+#!/usr/bin/env zsh
+# brewgroups: install groups of Homebrew packages from ~/.config/homebrew/groups.
+#   brewgroups                      list the groups
+#   brewgroups install <group>...   install one or more groups
+#   brewgroups install --all        install every group
+brewgroups() {
+  local dir=${XDG_CONFIG_HOME:-$HOME/.config}/homebrew/groups
+  local usage="brewgroups: usage: brewgroups [list] | brewgroups install <group>... | brewgroups install --all"
+  local file name desc rc=0
+  local -a files names
+
+  files=($dir/*.Brewfile(N))
+  (( ${#files} )) || { print -u2 "brewgroups: no groups in $dir"; return 1 }
+
+  case $1 in
+    ""|list)
+      for file in $files; do
+        name=${file:t:r}
+        desc=${${(f)"$(<$file)"}[1]}
+        desc=${desc#"# $name: "}
+        print -r -- "$name ($(command grep -c "^brew " $file)): $desc"
+      done
+      ;;
+    install)
+      shift
+      if [[ $1 == --all ]]; then
+        names=(${files:t:r})
+      else
+        names=($@)
+      fi
+      (( ${#names} )) || { print -u2 "brewgroups: name a group, or use --all (list them with: brewgroups)"; return 2 }
+      for name in $names; do
+        [[ -f $dir/$name.Brewfile ]] || { print -u2 "brewgroups: no group called '$name' (list them with: brewgroups)"; return 1 }
+      done
+      (( $+commands[brew] )) || { print -u2 "brewgroups: needs Homebrew (https://brew.sh)"; return 1 }
+      for name in $names; do
+        print "brewgroups: installing $name"
+        command brew bundle --file=$dir/$name.Brewfile || rc=1
+      done
+      return $rc
+      ;;
+    *)
+      print -u2 $usage
+      return 2
+      ;;
+  esac
+}
