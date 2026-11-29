@@ -264,6 +264,21 @@ zfuncs_all_loaded() {
   (( ${#missing} == 0 )) || { print -r -- "not loaded in .zshrc: ${missing[*]}"; return 1 }
 }
 
+command_not_found_suggests_group() {
+  local tmp out rc=0
+  tmp=$(mktemp -d)
+  mkdir -p $tmp/homebrew/groups
+  print -l "# tools: test" "brew 'ripgrep'  # provides: rg" "brew 'jq'" > $tmp/homebrew/groups/tools.Brewfile
+  out=$(XDG_CONFIG_HOME=$tmp zsh -f -c "fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz command_not_found_handler
+    command_not_found_handler rg; print status=\$?
+    command_not_found_handler jq
+    command_not_found_handler nosuchcmd; print status=\$?" 2>&1)
+  [[ $out == *"'rg' comes from 'ripgrep' in your tools group: brewgroups install tools"*"status=127"*"'jq' comes from 'jq' in your tools group"*"zsh: command not found: nosuchcmd"$'\n'"status=127" ]] ||
+    { print -r -- "$out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home paths" no_hardcoded_home
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -284,5 +299,6 @@ check "dotfiles_status --wide also reports app folders" dotfiles_status_wide_rep
 check "brew groups are well-formed, with no package in two groups" brew_groups_valid
 check "brewgroups lists groups and rejects unknown names" brewgroups_lists_and_checks_names
 check "every zfunc is loaded in .zshrc" zfuncs_all_loaded
+check "command_not_found_handler suggests the brew group for a missing command" command_not_found_suggests_group
 
 exit $(( failed > 0 ))

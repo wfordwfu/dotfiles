@@ -103,6 +103,8 @@ zfuncs_load gitenv
 
 zfuncs_load brewgroups
 
+zfuncs_load command_not_found_handler
+
 zfuncs_load --run sshconfig
 
 zfuncs_load --run sshcontrolmaster

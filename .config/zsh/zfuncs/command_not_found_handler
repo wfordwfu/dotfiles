@@ -1,0 +1,23 @@
+#!/usr/bin/env zsh
+# command_not_found_handler: zsh runs this when a command isn't found.
+# If one of the brew groups in ~/.config/homebrew/groups has the command,
+# say which group and how to install it. Only suggests; never installs.
+command_not_found_handler() {
+  local cmd=$1 dir=${XDG_CONFIG_HOME:-$HOME/.config}/homebrew/groups
+  local file line pkg
+  local -a provides
+
+  print -u2 "zsh: command not found: $cmd"
+  for file in $dir/*.Brewfile(N); do
+    for line in ${(f)"$(<$file)"}; do
+      [[ $line =~ "^brew '([^']+)'([[:space:]]+#[[:space:]]*provides:[[:space:]]*(.*))?" ]] || continue
+      pkg=${match[1]}
+      provides=(${=match[3]})
+      if [[ $pkg == $cmd ]] || (( ${provides[(Ie)$cmd]} )); then
+        print -u2 "  '$cmd' comes from '$pkg' in your ${file:t:r} group: brewgroups install ${file:t:r}"
+        return 127
+      fi
+    done
+  done
+  return 127
+}
