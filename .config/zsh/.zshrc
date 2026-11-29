@@ -101,6 +101,8 @@ fi
 
 zfuncs_load gitenv
 
+zfuncs_load brewgroups
+
 zfuncs_load --run sshconfig
 
 zfuncs_load --run sshcontrolmaster
