@@ -1,11 +1,27 @@
 #!/usr/bin/env zsh
-# dotfiles_status: at startup, mention uncommitted changes in the dotfiles repo,
-# for example a plugin lockfile updated by a background task.
+# dotfiles_status: mention uncommitted changes in the dotfiles repo (for example
+# a plugin lockfile updated by a background task), and anything untracked in the
+# watched folders. Files that should stay out go in ~/.gitignore, or in
+# ~/.cfg/info/exclude for patterns that shouldn't be public.
+#   dotfiles_status          watch my own folders (runs at startup)
+#   dotfiles_status --wide   watch all of .config and .local (an occasional review)
 dotfiles_status() {
   [[ -d $HOME/.cfg ]] || return 0
-  local -a changed
-  changed=(${(f)"$(command git --git-dir=$HOME/.cfg --work-tree=$HOME diff --name-only HEAD 2>/dev/null)"})
-  (( ${#changed} )) || return 0
-  print "dotfiles: ${#changed} uncommitted change(s): ${changed[*]}"
-  print "dotfiles: review with 'config diff', then commit"
+  local -a watch=(.config/zsh .config/nvim .local/bin)
+  [[ $1 == --wide ]] && watch=(.config .local)
+  local -a g=(command git --git-dir=$HOME/.cfg --work-tree=$HOME)
+  local -a changed untracked
+
+  changed=(${(f)"$($g diff --name-only HEAD 2>/dev/null)"})
+  untracked=(${(f)"$(cd $HOME && $g ls-files --others --exclude-standard --directory --no-empty-directory -- $watch 2>/dev/null)"})
+
+  if (( ${#changed} )); then
+    print "dotfiles: ${#changed} uncommitted change(s): ${changed[*]}"
+    print "dotfiles: review with 'config diff', then commit"
+  fi
+  if (( ${#untracked} )); then
+    print "dotfiles: ${#untracked} untracked in ${watch[*]}: ${untracked[*]}"
+    print "dotfiles: if these belong in the repo, 'config add' them; otherwise list them in ~/.gitignore"
+  fi
+  return 0
 }

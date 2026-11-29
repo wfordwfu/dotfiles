@@ -182,6 +182,43 @@ dotfiles_status_reports_changes() {
   return $rc
 }
 
+dotfiles_status_reports_untracked() {
+  local tmp out rc=0
+  local -a g
+  local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  tmp=$(mktemp -d)
+  g=(git --git-dir=$tmp/.cfg --work-tree=$tmp)
+  git init -q --bare $tmp/.cfg
+  mkdir -p $tmp/.local/bin/app $tmp/.config/other
+  print one > $tmp/.local/bin/a
+  $g add .local/bin/a && $g -c user.name=test -c user.email=test@example.com commit -qm init
+  print new > $tmp/.local/bin/b
+  print data > $tmp/.local/bin/app/data
+  print secret > $tmp/.config/other/token
+  print stray > $tmp/x
+  out=$(HOME=$tmp zsh -f -c "fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz dotfiles_status && dotfiles_status" 2>&1)
+  [[ $out == *"2 untracked in .config/zsh .config/nvim .local/bin: .local/bin/app/ .local/bin/b"$'\n'* ]] || { print -r -- "$out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
+dotfiles_status_wide_reports_more() {
+  local tmp out rc=0
+  local -a g
+  local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  tmp=$(mktemp -d)
+  g=(git --git-dir=$tmp/.cfg --work-tree=$tmp)
+  git init -q --bare $tmp/.cfg
+  mkdir -p $tmp/.local/bin $tmp/.config/other
+  print one > $tmp/.local/bin/a
+  $g add .local/bin/a && $g -c user.name=test -c user.email=test@example.com commit -qm init
+  print secret > $tmp/.config/other/token
+  out=$(HOME=$tmp zsh -f -c "fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz dotfiles_status && dotfiles_status --wide" 2>&1)
+  [[ $out == *"1 untracked in .config .local: .config/other/"$'\n'* ]] || { print -r -- "$out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home paths" no_hardcoded_home
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -197,5 +234,7 @@ check "zfuncs call approved commands with 'command'" zfuncs_use_command_prefix
 check "nvim starts and reports a broken plugin" nvim_survives_broken_plugin
 check "zfuncs_load can load the same function twice" bootstrap_loads_twice
 check "dotfiles_status reports uncommitted changes" dotfiles_status_reports_changes
+check "dotfiles_status reports untracked files in watched folders" dotfiles_status_reports_untracked
+check "dotfiles_status --wide also reports app folders" dotfiles_status_wide_reports_more
 
 exit $(( failed > 0 ))

@@ -109,6 +109,8 @@ zfuncs_load --run dotfiles_status
 
 zfuncs_periodic dotfiles-test 1d --run "$HOME/.local/bin/dotfiles-test"
 
+zfuncs_periodic dotfiles-wide 30d dotfiles_status --wide
+
 zfuncs_load nvimupdate && zfuncs_periodic nvim 7d --run nvimupdate
 
 zfuncs_load tmuxsetup && zfuncs_periodic tmux 1d --run tmuxsetup
