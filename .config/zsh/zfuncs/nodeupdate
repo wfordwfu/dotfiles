@@ -1,0 +1,14 @@
+#!/usr/bin/env zsh
+# nodeupdate: keep fnm's default Node on the newest LTS release.
+# Runs in the background through zfuncs_periodic. Older versions stay installed,
+# so a project that needs one still has it; remove one with fnm uninstall <version>.
+nodeupdate() {
+  (( $+commands[fnm] )) || return 0
+  local -a lts
+  local newest
+  lts=(${(f)"$(command fnm list-remote --lts)"})
+  (( ${#lts} )) || { print -u2 "nodeupdate: couldn't get the LTS list"; return 1 }
+  newest=${lts[-1]%% *}
+  command fnm install "$newest" && command fnm default "$newest" &&
+    print "nodeupdate: default is now $newest"
+}

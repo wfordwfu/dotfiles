@@ -117,6 +117,8 @@ zfuncs_load tmuxsetup && zfuncs_periodic tmux 1d --run tmuxsetup
 
 zfuncs_load zplugins && zfuncs_periodic plugins 1d --run zplugins update
 
+zfuncs_load nodeupdate && zfuncs_periodic node 7d --run nodeupdate
+
 # Core tools: install any that are missing (the Brewfile holds the extras).
 if [[ -x ${brewpath}/brew ]]; then
   () {
