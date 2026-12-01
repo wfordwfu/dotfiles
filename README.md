@@ -32,7 +32,28 @@ I may come across a better solution in the future, but prior to this I would wri
   - `zfuncs_load [--run] <name>` loads a function from `zfuncs/` (and runs it with `--run`), and names the function if anything fails.
   - `zfuncs_periodic <name> <interval> [--run] <command>` does something at most once per interval. With `--run` it runs in the background and logs to `~/.local/state/zsh/periodic/`. Without it, it prints a reminder.
 - `.config/zsh/zfuncs/` has one function per file, named after the file. Helpers start with `_`. Commands from `.config/zsh/approved-commands` are called with `command` so aliases can't change them, and anything else is checked before it's used.
-- `.config/nvim/` keeps its own settings and keymaps free of plugins. Each plugin is one file in `lua/pack/`, loaded on its own with Neovim's built-in `vim.pack`, so a broken plugin is reported and skipped instead of breaking the editor.
+- `.config/nvim/` keeps its own settings and keymaps free of plugins. Each plugin is one file in `lua/pack/`, loaded on its own with Neovim's built-in `vim.pack`, so a broken plugin is reported and skipped instead of breaking the editor. Settings for one file type live in `after/ftplugin/<filetype>.lua`.
+- `.config/homebrew/groups/` splits tools into small groups (`everyday`, `k8s`, `cloud`, …), each a Brewfile. A handful of core tools (starship, zoxide, direnv, fnm, uv, pipx, wget) are installed by `.zshrc` itself if they're missing; everything else comes from the groups.
+- `.local/bin/` holds standalone scripts like `dotfiles-test` and `bmks`.
+
+## Homebrew groups
+
+`brewgroups` lists the groups with their package counts, and installs the ones a machine needs:
+
+```sh
+brewgroups                    # list the groups
+brewgroups install k8s cloud  # install one or more groups
+brewgroups install --all      # install everything
+```
+
+Each group is a plain Brewfile. When a package's command has a different name, a comment says so, for example `brew 'ripgrep'  # provides: rg`.
+
+If you type a command that isn't installed but is in a group, the shell says which group to install:
+
+```
+zsh: command not found: k9s
+  'k9s' comes from 'k9s' in your k8s group: brewgroups install k8s
+```
 
 ## Keeping it current
 
@@ -44,14 +65,33 @@ These run in the background when a new shell opens, never more than their interv
 | `zplugins update` | daily | clones or pulls the zsh plugins |
 | `tmuxsetup` | daily | clones or pulls tpm |
 | `nvimupdate` | weekly | updates Neovim plugins; changes show up in `nvim-pack-lock.json` |
+| `nodeupdate` | weekly | keeps fnm's default Node on the newest LTS |
 
 - If a task fails, the next shell says so and shows where the log is. To re-run it, delete its `.stamp` file in `~/.local/state/zsh/periodic/`.
 - New shells also mention any uncommitted changes in the repo, for example a lockfile a background task updated. Review with `config diff`, then commit.
 - To undo a Neovim plugin update: `config checkout -- ~/.config/nvim/nvim-pack-lock.json`, then in Neovim run `:lua vim.pack.update(nil, { offline = true, target = 'lockfile' })`.
+- Once a month, a new shell reminds you to run `dotfiles_status --wide`, which lists anything untracked in `.config` and `.local`. Day to day, only `.config/zsh`, `.config/nvim` and `.local/bin` are checked. Files that should stay out go in `.gitignore`, or in `~/.cfg/info/exclude` for anything that shouldn't be public.
 
 ## Testing
 
 `dotfiles-test` (in `.local/bin`) checks the rules above: the zfuncs structure, that startup functions work on a fresh machine without the network, and that Neovim still starts when a plugin is broken. Run it any time; it also runs daily in the background.
+
+## Bookmarks
+
+`bmks` keeps bookmarks as Markdown notes in the same shape Obsidian's Web Clipper uses (`title`, `source`, `created`, `tags` properties), so bookmarks saved from the browser and from the terminal look the same. With `OBSIDIAN_PATH` set they live in `$OBSIDIAN_PATH/bookmarks`; otherwise in `~/.local/share/bmks`.
+
+```sh
+bmks add [url]   # add one; with no url, use the clipboard. Offers the page's title as the default.
+bmks             # pick bookmarks and open them
+bmks ls [tag]    # list all, or those with a tag
+bmks copy        # pick and copy URLs
+bmks edit        # pick and open the notes in $EDITOR
+bmks del         # pick and move the notes to the vault's .trash
+```
+
+## Markdown in Neovim
+
+Markdown buffers get spell checking, folding by heading (`za`), and soft wrapping for prose (vim-pencil when it's loaded, built-in wrapping otherwise). `<Leader>mp` previews the buffer with `glow` in a new tab; `q` closes it.
 
 ## Stack
 
@@ -59,6 +99,7 @@ These run in the background when a new shell opens, never more than their interv
 - [git](https://git-scm.com/)
 - [Homebrew](https://brew.sh/)
 - [Neovim](https://neovim.io/)
+- [Obsidian](https://obsidian.md/)
 
 ## Reference
 
