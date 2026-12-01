@@ -80,11 +80,14 @@ export PATH
 
 alias config="$(which git) --git-dir=${HOME}/.cfg/ --work-tree=${HOME}"
 
+typeset -U fpath FPATH
 fpath=(
-    "$(brew --prefix)/share/zsh/site-functions"
     "${XDG_CONFIG_HOME}/zsh/zfuncs"
     "${fpath[@]}"
 )
+if [[ -x ${brewpath}/brew ]]; then
+  fpath=("${brewpath:h}/share/zsh/site-functions" "${fpath[@]}")
+fi
 
 if ! command -v pbcopy >/dev/null 2>&1; then
     if command -v xsel >/dev/null 2>&1; then
