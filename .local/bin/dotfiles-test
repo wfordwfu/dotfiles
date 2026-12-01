@@ -305,6 +305,18 @@ bmks_notes_work() {
   return $rc
 }
 
+nvim_markdown_settings() {
+  (( $+commands[nvim] )) || { print "nvim not installed, skipping"; return 0 }
+  local tmp out
+  tmp=$(mktemp -d)
+  print '# Title' > $tmp/note.md
+  out=$(nvim --headless $tmp/note.md \
+    "+lua io.stdout:write(tostring(vim.wo.spell) .. ' ' .. (vim.tbl_isempty(vim.fn.maparg('<Leader>mp', 'n', false, true)) and 'no-preview' or 'preview') .. '\n')" \
+    +qa 2>/dev/null)
+  rm -rf $tmp
+  [[ $out == *'true preview'* ]] || { print -r -- "${out:-no output}"; return 1 }
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home paths" no_hardcoded_home
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -327,5 +339,6 @@ check "brewgroups lists groups and rejects unknown names" brewgroups_lists_and_c
 check "every zfunc is loaded in .zshrc" zfuncs_all_loaded
 check "command_not_found_handler suggests the brew group for a missing command" command_not_found_suggests_group
 check "bmks adds, lists and filters notes, including Web Clipper ones" bmks_notes_work
+check "nvim turns on Markdown settings and the preview key for .md files" nvim_markdown_settings
 
 exit $(( failed > 0 ))
