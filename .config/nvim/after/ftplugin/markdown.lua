@@ -55,4 +55,18 @@ local function preview()
   vim.cmd.startinsert()
 end
 
+-- Hide or show Markdown syntax (code fences, link brackets). Hidden is the default
+-- when pencil is loaded; this remembers the level so toggling back restores it.
+local function toggle_conceal()
+  if vim.wo.conceallevel > 0 then
+    vim.b.markdown_conceallevel = vim.wo.conceallevel
+    vim.wo.conceallevel = 0
+    vim.notify("Markdown syntax shown")
+  else
+    vim.wo.conceallevel = vim.b.markdown_conceallevel or 2
+    vim.notify("Markdown syntax hidden")
+  end
+end
+
 vim.keymap.set("n", "<Leader>mp", preview, { buffer = true, desc = "Markdown preview (glow)" })
+vim.keymap.set("n", "<Leader>mc", toggle_conceal, { buffer = true, desc = "Toggle hidden Markdown syntax" })
