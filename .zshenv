@@ -26,7 +26,7 @@ export HISTTIMEFORMAT="%Y-%m-%d %T "
 export KDEHOME="${XDG_CONFIG_HOME}/kde"
 
 # xorg-xauth
-export XAUTHORITY="${XDG_RUNTIME_DIR}/Xauthority"
+export XAUTHORITY="${XDG_RUNTIME_DIR:-$XDG_CACHE_HOME}/Xauthority"
 
 # Homebrew
 #export HOMEBREW_BUNDLE_FILE="${XDG_CONFIG_HOME}/homebrew/Brewfile"
