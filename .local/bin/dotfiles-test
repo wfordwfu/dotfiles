@@ -323,6 +323,31 @@ nvim_markdown_settings() {
   [[ $out == *'true preview conceal'* ]] || { print -r -- "${out:-no output}"; return 1 }
 }
 
+perm_asks_first() {
+  local tmp rc=0
+  tmp=$(mktemp -d)
+  mkdir $tmp/d
+  print hi > $tmp/d/f
+  chmod 600 $tmp/d/f
+  local load="fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz perm"
+
+  print n | HOME=$tmp zsh -f -c "$load && perm 644 ${(q)tmp}/d" >/dev/null 2>&1
+  [[ $(ls -l $tmp/d/f 2>&1) == -rw-------* ]] || { print "changed even though the answer was no"; rc=1 }
+
+  print y | HOME=$tmp zsh -f -c "$load && perm 644 ${(q)tmp}/d" >/dev/null 2>&1
+  [[ -x $tmp/d && $(ls -l $tmp/d/f 2>&1) == -rw-r--r--* ]] || { print "644: file should be 644 and the folder still openable"; rc=1 }
+
+  print y | HOME=$tmp zsh -f -c "$load && perm 600 ${(q)tmp}/d" >/dev/null 2>&1
+  [[ -x $tmp/d && $(ls -l $tmp/d/f 2>&1) == -rw-------* ]] || { print "600: file should be 600 and the folder still openable"; rc=1 }
+
+  print y | HOME=$tmp zsh -f -c "$load && perm 644 ${(q)tmp}" >/dev/null 2>&1
+  [[ $(ls -l $tmp/d/f 2>&1) == -rw-------* ]] || { print "changed the home folder"; rc=1 }
+
+  chmod -R u+rwx $tmp 2>/dev/null
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -346,5 +371,6 @@ check "every zfunc is loaded in .zshrc" zfuncs_all_loaded
 check "command_not_found_handler suggests the brew group for a missing command" command_not_found_suggests_group
 check "bmks adds, lists and filters notes, including Web Clipper ones" bmks_notes_work
 check "nvim turns on Markdown settings and its keys for .md files" nvim_markdown_settings
+check "perm asks first, keeps folders usable, and refuses the home folder" perm_asks_first
 
 exit $(( failed > 0 ))

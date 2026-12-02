@@ -1,0 +1,52 @@
+#!/usr/bin/env zsh
+# perm: change permissions recursively, after saying what will change and asking first.
+# usage: perm <mode> <path>...     (the 000/644/755/777 aliases call this)
+# Folders keep their x bit wherever the mode grants read, so 644 gives files 644
+# and folders 755. Refuses / and your home folder outright.
+perm() {
+  local mode=$1 p reply digits dirmode= d i
+  local -a items dirs files
+  if [[ ! $mode =~ '^[0-7]{3,4}$' ]] || (( $# < 2 )); then
+    print -u2 "perm: usage: perm <mode> <path>...   for example: perm 755 ./scripts"
+    return 2
+  fi
+  shift
+
+  for p in "$@"; do
+    if [[ ${p:A} == / || ${p:A} == ${HOME:A} ]]; then
+      print -u2 "perm: refusing to change permissions on ${p:A}"
+      return 1
+    fi
+  done
+
+  # Collect everything before changing anything.
+  items=($^@(N) $^@/**/*(DN))
+  dirs=($^@(N/) $^@/**/*(DN/))
+  files=(${items:|dirs})
+
+  # Folders get the same mode plus x wherever it grants read.
+  digits=${mode[-3,-1]}
+  dirmode=${mode[1,-4]}
+  for i in 1 2 3; do
+    d=${digits[i]}
+    (( d & 4 )) && d=$(( d | 1 ))
+    dirmode+=$d
+  done
+
+  print -u2 "perm: ${(j:, :)@}: ${#files} files to $mode, ${#dirs} folders to $dirmode"
+  print -n -u2 "Continue? [y/N] "
+  read -r reply
+  if [[ $reply != [yY]* ]]; then
+    print -u2 "perm: nothing changed"
+    return 1
+  fi
+
+  autoload -Uz zargs
+  # Files first while every folder is open, then folders from the deepest up.
+  if (( ${#files} )); then
+    zargs -- $files -- command chmod "$mode" -- || return 1
+  fi
+  if (( ${#dirs} )); then
+    zargs -- ${(Oa)dirs} -- command chmod "$dirmode" -- || return 1
+  fi
+}
