@@ -1,0 +1,15 @@
+# ripgrep config (RIPGREP_CONFIG_PATH in .zshenv points here).
+# One option per line, written as on the command line.
+
+# Search hidden files and folders too, but never git's own data
+# or the bare dotfiles repo.
+--hidden
+--glob=!.git
+--glob=!.cfg
+
+# Ignore case unless the pattern has a capital letter in it.
+--smart-case
+
+# Don't flood the screen with huge minified lines; show the start of them instead.
+--max-columns=200
+--max-columns-preview

@@ -348,6 +348,20 @@ perm_asks_first() {
   return $rc
 }
 
+ripgrep_config_applies() {
+  (( $+commands[rg] )) || { print "rg not installed, skipping"; return 0 }
+  local tmp out rc=0
+  tmp=$(mktemp -d)
+  mkdir -p $tmp/.git $tmp/.hidden
+  print needle > $tmp/.git/x
+  print needle > $tmp/.hidden/y
+  print NEEDLE > $tmp/z
+  out=$(cd $tmp && RIPGREP_CONFIG_PATH=$HOME/.config/ripgrep/config command rg -l needle 2>&1 | sort)
+  [[ $out == $'.hidden/y\nz' ]] || { print -r -- "${out:-no matches}"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -372,5 +386,6 @@ check "command_not_found_handler suggests the brew group for a missing command" 
 check "bmks adds, lists and filters notes, including Web Clipper ones" bmks_notes_work
 check "nvim turns on Markdown settings and its keys for .md files" nvim_markdown_settings
 check "perm asks first, keeps folders usable, and refuses the home folder" perm_asks_first
+check "ripgrep config: hidden files, smart case, no .git" ripgrep_config_applies
 
 exit $(( failed > 0 ))
