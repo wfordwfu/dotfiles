@@ -64,6 +64,7 @@ fi
 typeset -U path PATH
 path=(
   ${HOME}/.local/bin
+  ${UV_TOOL_BIN_DIR}
   ${GOPATH}/bin
   ${CARGO_HOME}/bin
   ${mssqltoolspath}
