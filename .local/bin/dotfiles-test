@@ -11,9 +11,15 @@ check() {  # usage: check "<description>" <function>
 
 repo_found() { cfg rev-parse --git-dir >/dev/null 2>&1 }
 
-no_hardcoded_home() {
+no_hardcoded_paths() {
   local hits
-  hits=$(cd "$HOME" && cfg ls-files -z | xargs -0 grep -nE '/(Users|home)/' | grep -vE 'linuxbrew|/home/user/')
+  local -a allowed=(
+    '^\.config/zsh/\.zshrc:[0-9]+:.*(brewpath=|-d /home/linuxbrew/\.linuxbrew/bin)'
+    '^\.config/git/config_template:[0-9]+:.*directory = /home/linuxbrew/\.linuxbrew/Homebrew'
+    '^README\.md:[0-9]+:.*/home/linuxbrew/\.linuxbrew/bin/brew install'
+    '^\.local/bin/dotfiles-test:'
+  )
+  hits=$(cd "$HOME" && cfg ls-files -z | xargs -0 grep -nE '/(Users|home)/|/opt/homebrew' | grep -vE "${(j:|:)allowed}")
   [[ -z $hits ]] || { print -r -- "$hits"; return 1 }
 }
 
@@ -318,7 +324,7 @@ nvim_markdown_settings() {
 }
 
 check "dotfiles repo found at ~/.cfg" repo_found
-check "no hard-coded home paths" no_hardcoded_home
+check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
 check "each zfuncs file works on its first call" zfuncs_work_on_first_call
 check "bootstrap loader reports a missing function" bootstrap_reports_missing
