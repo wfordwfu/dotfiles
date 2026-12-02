@@ -61,16 +61,11 @@ if [[ -d /opt/mssql-tools18/bin ]]; then
   mssqltoolspath="/opt/mssql-tools18/bin"
 fi
 
-if command -v uv >/dev/null 2>&1; then
-  uvpath="${UV_TOOL_BIN_DIR}"
-fi
-
 typeset -U path PATH
 path=(
   ${HOME}/.local/bin
   ${GOPATH}/bin
   ${CARGO_HOME}/bin
-  ${uvpath}
   ${mssqltoolspath}
   ${brewpath}
   ${path}

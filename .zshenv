@@ -11,6 +11,7 @@ export XDG_CONFIG_HOME="${HOME}/.config"
 export XDG_CACHE_HOME="${HOME}/.cache"
 export XDG_DATA_HOME="${HOME}/.local/share"
 export XDG_STATE_HOME="${HOME}/.local/state"
+export XDG_BIN_HOME="${HOME}/.local/bin"
 
 # ZSH
 export ZDOTDIR="${XDG_CONFIG_HOME}/zsh"
@@ -47,7 +48,6 @@ export PYENV_ROOT="${XDG_DATA_HOME}/pyenv"
 export CONDARC="${XDG_CONFIG_HOME}/conda/condarc"
 export WORKON_HOME="${XDG_DATA_HOME}/virtualenvs"
 export PIP_CACHE_DIR="${XDG_CACHE_HOME}/pip"
-export UV_TOOL_BIN_DIR="${XDG_DATA_HOME}/uv/tools"
 
 # R Lang
 export RENV_PATHS_CACHE="${XDG_CACHE_HOME}/renv"
