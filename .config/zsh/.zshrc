@@ -172,10 +172,6 @@ if (( $+commands[pyenv] )); then
   eval "$(pyenv init -)"
 fi
 
-if [[ -v OldIP ]] && [[ ! "$TERM_PROGRAM" = "vscode" ]]; then
-  cd ${HOME}
-fi
-
 if [[ -f "${HOME}/.ssh/github" ]]; then
   if [ -z "${SSH_AGENT_PID}" ]; then
     eval "$(ssh-agent -s)"
