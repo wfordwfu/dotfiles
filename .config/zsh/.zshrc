@@ -35,9 +35,9 @@ fi
 
 # History
 
-HISTSIZE=5000
+HISTSIZE=100000
 SAVEHIST=$HISTSIZE
-HISTDUP=erase
+setopt extended_history       # save when each command ran (history -i shows it)
 setopt appendhistory
 setopt sharehistory
 setopt hist_ignore_space
