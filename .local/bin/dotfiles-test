@@ -362,6 +362,23 @@ ripgrep_config_applies() {
   return $rc
 }
 
+coretools_installs_missing() {
+  local tmp rc=0
+  tmp=$(mktemp -d)
+  mkdir $tmp/bin
+  print -l '#!/bin/sh' "echo \"\$@\" >> $tmp/brew.log" > $tmp/bin/brew
+  chmod +x $tmp/bin/brew
+  local load="fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz coretools"
+
+  PATH=/usr/bin:/bin zsh -f -c "$load && coretools" >/dev/null 2>&1 || { print "failed on a machine without brew"; rc=1 }
+
+  PATH=$tmp/bin:/usr/bin:/bin zsh -f -c "$load && coretools" >/dev/null 2>&1
+  [[ $(<$tmp/brew.log 2>/dev/null) == *"install -q starship"* ]] || { print "a fake brew wasn't asked to install starship"; rc=1 }
+
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -387,5 +404,6 @@ check "bmks adds, lists and filters notes, including Web Clipper ones" bmks_note
 check "nvim turns on Markdown settings and its keys for .md files" nvim_markdown_settings
 check "perm asks first, keeps folders usable, and refuses the home folder" perm_asks_first
 check "ripgrep config: hidden files, smart case, no .git" ripgrep_config_applies
+check "coretools installs missing tools with brew, and skips quietly without it" coretools_installs_missing
 
 exit $(( failed > 0 ))
