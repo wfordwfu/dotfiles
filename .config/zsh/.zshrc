@@ -9,11 +9,16 @@ fi
 
 # Aliases
 
+if [[ $OSTYPE == darwin* ]]; then
+  alias ls='ls -aFhG'
+else
+  alias ls='ls -aFh --color=auto'
+fi
+
 alias vim='nvim'
 alias cp='cp -i'
 alias mv='mv -i'
 alias cat='bat'
-alias ls='ls -aFh --color=auto'
 alias 000='perm 000'
 alias 644='perm 644'
 alias 755='perm 755'
