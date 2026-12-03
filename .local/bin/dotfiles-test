@@ -329,27 +329,40 @@ nvim_markdown_settings() {
 perm_asks_first() {
   local tmp rc=0
   tmp=$(mktemp -d)
-  mkdir $tmp/d
+  mkdir -p $tmp/d/.hidden
   print hi > $tmp/d/f
-  chmod 600 $tmp/d/f
+  print hi > $tmp/d/.dotfile
+  print hi > $tmp/d/.hidden/g
+  chmod 600 $tmp/d/f $tmp/d/.dotfile $tmp/d/.hidden/g
   local load="fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz perm"
+  local -a files=($tmp/d/f $tmp/d/.dotfile $tmp/d/.hidden/g)
+
+  # every file in the list has the given ls -l mode string
+  all_files() {
+    local f
+    for f in $files; do [[ $(ls -l $f 2>&1) == $1* ]] || return 1; done
+  }
 
   print n | HOME=$tmp zsh -f -c "$load && perm 644 ${(q)tmp}/d" >/dev/null 2>&1
-  [[ $(ls -l $tmp/d/f 2>&1) == -rw-------* ]] || { print "changed even though the answer was no"; rc=1 }
+  all_files -rw------- || { print "changed even though the answer was no"; rc=1 }
 
   print y | HOME=$tmp zsh -f -c "$load && perm 644 ${(q)tmp}/d" >/dev/null 2>&1
-  [[ -x $tmp/d && $(ls -l $tmp/d/f 2>&1) == -rw-r--r--* ]] || { print "644: file should be 644 and the folder still openable"; rc=1 }
+  [[ -x $tmp/d && -x $tmp/d/.hidden ]] && all_files -rw-r--r-- ||
+    { print "644: files, hidden ones included, should be 644 and both folders still openable"; rc=1 }
 
   print y | HOME=$tmp zsh -f -c "$load && perm 600 ${(q)tmp}/d" >/dev/null 2>&1
-  [[ -x $tmp/d && $(ls -l $tmp/d/f 2>&1) == -rw-------* ]] || { print "600: file should be 600 and the folder still openable"; rc=1 }
+  [[ -x $tmp/d && -x $tmp/d/.hidden ]] && all_files -rw------- ||
+    { print "600: files, hidden ones included, should be 600 and both folders still openable"; rc=1 }
 
   print y | HOME=$tmp zsh -f -c "$load && perm 644 ${(q)tmp}" >/dev/null 2>&1
-  [[ $(ls -l $tmp/d/f 2>&1) == -rw-------* ]] || { print "changed the home folder"; rc=1 }
+  all_files -rw------- || { print "changed the home folder"; rc=1 }
 
+  unfunction all_files
   chmod -R u+rwx $tmp 2>/dev/null
   rm -rf $tmp
   return $rc
 }
+
 
 ripgrep_config_applies() {
   (( $+commands[rg] )) || { print "rg not installed, skipping"; return 0 }
@@ -434,7 +447,7 @@ check "every zfunc is loaded in .zshrc" zfuncs_all_loaded
 check "command_not_found_handler suggests the brew group for a missing command" command_not_found_suggests_group
 check "bmks adds, lists and filters notes, including Web Clipper ones" bmks_notes_work
 check "nvim turns on Markdown settings and its keys for .md files" nvim_markdown_settings
-check "perm asks first, keeps folders usable, and refuses the home folder" perm_asks_first
+check "perm asks first, includes hidden files, keeps folders usable, and refuses the home folder" perm_asks_first
 check "ripgrep config: hidden files, smart case, no .git" ripgrep_config_applies
 check "coretools installs missing tools with brew, and skips quietly without it" coretools_installs_missing
 check "bootstrap.sh parses, and does nothing outside Codespaces" bootstrap_sh_is_safe
