@@ -5,15 +5,22 @@
 # ~/.cfg/info/exclude for patterns that shouldn't be public.
 #   dotfiles_status          watch my own folders (runs at startup)
 #   dotfiles_status --wide   watch all of .config and .local (an occasional review)
+# In a codespace, the image puts its own tools in ~/.local/bin, so the startup
+# check skips untracked files there; --wide still lists them when asked.
 dotfiles_status() {
   [[ -d $HOME/.cfg ]] || return 0
   local -a watch=(.config/zsh .config/nvim .local/bin)
   [[ $1 == --wide ]] && watch=(.config .local)
+  if [[ ${CODESPACES:-} == true && $1 != --wide ]]; then
+    watch=()
+  fi
   local -a g=(command git --git-dir=$HOME/.cfg --work-tree=$HOME)
   local -a changed untracked
 
   changed=(${(f)"$($g diff --name-only HEAD 2>/dev/null)"})
-  untracked=(${(f)"$(cd $HOME && $g ls-files --others --exclude-standard --directory --no-empty-directory -- $watch 2>/dev/null)"})
+  if (( ${#watch} )); then
+    untracked=(${(f)"$(cd $HOME && $g ls-files --others --exclude-standard --directory --no-empty-directory -- $watch 2>/dev/null)"})
+  fi
 
   if (( ${#changed} )); then
     print "dotfiles: ${#changed} uncommitted change(s): ${changed[*]}"

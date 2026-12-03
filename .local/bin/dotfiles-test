@@ -2,6 +2,8 @@
 # dotfiles-test: checks on the dotfiles repo. Exits nonzero if any check fails.
 emulate -L zsh
 
+unset CODESPACES  # tests set it themselves when they need it
+
 cfg() { git --git-dir="$HOME/.cfg" --work-tree="$HOME" "$@" }
 
 failed=0
@@ -390,6 +392,24 @@ bootstrap_sh_is_safe() {
   return $rc
 }
 
+dotfiles_status_quiet_in_codespaces() {
+  local tmp out rc=0
+  local -a g
+  local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  tmp=$(mktemp -d)
+  g=(git --git-dir=$tmp/.cfg --work-tree=$tmp)
+  git init -q --bare $tmp/.cfg
+  mkdir -p $tmp/.local/bin
+  print one > $tmp/.local/bin/a
+  $g add .local/bin/a && $g -c user.name=test -c user.email=test@example.com commit -qm init
+  print two > $tmp/.local/bin/a
+  print new > $tmp/.local/bin/b
+  out=$(HOME=$tmp CODESPACES=true zsh -f -c "fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz dotfiles_status && dotfiles_status" 2>&1)
+  [[ $out == *"1 uncommitted change(s): .local/bin/a"* && $out != *untracked* ]] || { print -r -- "$out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -417,5 +437,6 @@ check "perm asks first, keeps folders usable, and refuses the home folder" perm_
 check "ripgrep config: hidden files, smart case, no .git" ripgrep_config_applies
 check "coretools installs missing tools with brew, and skips quietly without it" coretools_installs_missing
 check "bootstrap.sh parses, and does nothing outside Codespaces" bootstrap_sh_is_safe
+check "dotfiles_status skips untracked files in Codespaces, but still reports changes" dotfiles_status_quiet_in_codespaces
 
 exit $(( failed > 0 ))
