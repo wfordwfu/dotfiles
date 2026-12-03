@@ -379,6 +379,17 @@ coretools_installs_missing() {
   return $rc
 }
 
+bootstrap_sh_is_safe() {
+  local tmp out rc=0
+  bash -n "$HOME/bootstrap.sh" || { print "bootstrap.sh has a syntax error"; return 1 }
+  tmp=$(mktemp -d)
+  out=$(HOME=$tmp CODESPACES= bash "$HOME/bootstrap.sh" 2>&1)
+  (( $? == 1 )) && [[ $out == *"for GitHub Codespaces"* ]] || { print -r -- "$out"; rc=1 }
+  [[ -z $(ls -A $tmp) ]] || { print "bootstrap.sh changed things outside a codespace"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -405,5 +416,6 @@ check "nvim turns on Markdown settings and its keys for .md files" nvim_markdown
 check "perm asks first, keeps folders usable, and refuses the home folder" perm_asks_first
 check "ripgrep config: hidden files, smart case, no .git" ripgrep_config_applies
 check "coretools installs missing tools with brew, and skips quietly without it" coretools_installs_missing
+check "bootstrap.sh parses, and does nothing outside Codespaces" bootstrap_sh_is_safe
 
 exit $(( failed > 0 ))
