@@ -15,10 +15,15 @@ else
   alias ls='ls -aFh --color=auto'
 fi
 
+if (( $+commands[bat] )); then
+  alias cat='bat'
+elif (( $+commands[batcat] )); then
+  alias cat='batcat'   # Debian and Ubuntu install bat under this name
+fi
+
 alias vim='nvim'
 alias cp='cp -i'
 alias mv='mv -i'
-alias cat='bat'
 alias 000='perm 000'
 alias 644='perm 644'
 alias 755='perm 755'
