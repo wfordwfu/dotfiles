@@ -7,7 +7,8 @@ tmuxsetup() {
   (( $+commands[tmux] )) || return 0
   local tpm=${XDG_CACHE_HOME:-$HOME/.cache}/tmux/plugins/tpm
   if [[ -d $tpm ]]; then
-    command git -C "$tpm" pull --ff-only --quiet
+    # Update from the remote's default branch, whatever the local checkout tracks.
+    command git -C "$tpm" pull --ff-only --quiet origin HEAD
   else
     command mkdir -p "${tpm:h}" && command git clone --depth 1 --quiet https://github.com/tmux-plugins/tpm "$tpm"
   fi

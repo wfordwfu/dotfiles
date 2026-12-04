@@ -26,7 +26,8 @@ zplugins() {
       continue
     fi
     before=$(command git -C "$dir/$name" rev-parse --short HEAD)
-    command git -C "$dir/$name" pull --ff-only --quiet || { rc=1; continue }
+    # Update from the remote's default branch, whatever the local checkout tracks.
+    command git -C "$dir/$name" pull --ff-only --quiet origin HEAD || { rc=1; continue }
     after=$(command git -C "$dir/$name" rev-parse --short HEAD)
     [[ $before == $after ]] || print "zplugins: $name $before -> $after"
   done
