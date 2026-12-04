@@ -172,11 +172,6 @@ if (( $+commands[pyenv] )); then
   eval "$(pyenv init -)"
 fi
 
-if [[ -f "${HOME}/.ssh/github" ]]; then
-  if [ -z "${SSH_AGENT_PID}" ]; then
-    eval "$(ssh-agent -s)"
-  fi
-  ssh-add -q ${HOME}/.ssh/github
-fi
+zfuncs_load --run sshagent
 
 zfuncs_load --run zle_plugins

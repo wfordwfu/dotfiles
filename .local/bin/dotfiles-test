@@ -424,6 +424,21 @@ dotfiles_status_quiet_in_codespaces() {
   return $rc
 }
 
+sshagent_reuses_agent() {
+  local tmp rc=0
+  tmp=$(mktemp -d)
+  mkdir -p $tmp/bin $tmp/home/.ssh
+  print key > $tmp/home/.ssh/github
+  print -l '#!/bin/sh' '[ "$1" = "-l" ] && exit 1' "echo \"add \$*\" >> $tmp/log" > $tmp/bin/ssh-add
+  print -l '#!/bin/sh' "echo started >> $tmp/log" 'echo "SSH_AGENT_PID=1; export SSH_AGENT_PID;"' > $tmp/bin/ssh-agent
+  chmod +x $tmp/bin/ssh-add $tmp/bin/ssh-agent
+  HOME=$tmp/home PATH=$tmp/bin:/usr/bin:/bin zsh -f -c "fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz sshagent && sshagent" >/dev/null 2>&1
+  [[ $(<$tmp/log) == *"add -q"* && $(<$tmp/log) != *started* ]] ||
+    { print -r -- "expected the key added and no new agent; log: $(<$tmp/log)"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -452,5 +467,6 @@ check "ripgrep config: hidden files, smart case, no .git" ripgrep_config_applies
 check "coretools installs missing tools with brew, and skips quietly without it" coretools_installs_missing
 check "bootstrap.sh parses, and does nothing outside Codespaces" bootstrap_sh_is_safe
 check "dotfiles_status skips untracked files in Codespaces, but still reports changes" dotfiles_status_quiet_in_codespaces
+check "sshagent reuses a running agent instead of starting another" sshagent_reuses_agent
 
 exit $(( failed > 0 ))

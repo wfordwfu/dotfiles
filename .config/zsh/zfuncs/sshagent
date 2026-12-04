@@ -1,0 +1,21 @@
+#!/usr/bin/env zsh
+# sshagent: make sure an ssh agent is reachable and holds the GitHub key.
+# Uses whatever agent is already running (macOS runs one for you) and only
+# starts a new one when none can be reached, so agents don't pile up.
+sshagent() {
+  local key=$HOME/.ssh/github fp
+  [[ -f $key ]] || return 0
+  (( $+commands[ssh-add] && $+commands[ssh-agent] )) || return 0
+
+  command ssh-add -l >/dev/null 2>&1
+  if (( $? == 2 )); then  # 2: no agent could be reached
+    eval "$(command ssh-agent -s)" >/dev/null
+  fi
+
+  # Skip adding the key if the agent already has it.
+  if [[ -f $key.pub ]] && (( $+commands[ssh-keygen] )); then
+    fp=${${=$(command ssh-keygen -lf $key.pub)}[2]}
+    [[ -n $fp && $(command ssh-add -l 2>/dev/null) == *$fp* ]] && return 0
+  fi
+  command ssh-add -q $key
+}
