@@ -1,15 +1,23 @@
 #!/usr/bin/env zsh
 # sshagent: make sure an ssh agent is reachable and holds the GitHub key.
-# Uses whatever agent is already running (macOS runs one for you) and only
-# starts a new one when none can be reached, so agents don't pile up.
+# Mainly for servers. A forwarded or already-running agent is used when there is
+# one; otherwise every login shares one agent at a fixed socket, so they don't
+# pile up. Does nothing without ~/.ssh/github.
 sshagent() {
-  local key=$HOME/.ssh/github fp
+  local key=$HOME/.ssh/github sock fp
   [[ -f $key ]] || return 0
   (( $+commands[ssh-add] && $+commands[ssh-agent] )) || return 0
 
   command ssh-add -l >/dev/null 2>&1
-  if (( $? == 2 )); then  # 2: no agent could be reached
-    eval "$(command ssh-agent -s)" >/dev/null
+  if (( $? == 2 )); then  # 2: no agent reachable, typical for a fresh server login
+    sock=${XDG_RUNTIME_DIR:-$HOME/.ssh}/agent.sock
+    export SSH_AUTH_SOCK=$sock
+    command ssh-add -l >/dev/null 2>&1
+    if (( $? == 2 )); then  # nothing listening there yet: start the shared agent
+      zmodload -F zsh/files b:zf_rm
+      zf_rm -f -- $sock      # a leftover socket from an agent that has exited
+      eval "$(command ssh-agent -a $sock -s)" >/dev/null
+    fi
   fi
 
   # Skip adding the key if the agent already has it.
