@@ -565,6 +565,13 @@ prepare_commit_msg_hook_fills_message() {
   return $rc
 }
 
+nvim_has_fugitive() {
+  (( $+commands[nvim] )) || { print "nvim not installed, skipping"; return 0 }
+  local out
+  out=$(nvim --headless "+lua io.stdout:write('git=' .. vim.fn.exists(':Git') .. '\n')" +qa 2>/dev/null)
+  [[ $out == *'git=2'* ]] || { print -r -- "${out:-no output}"; return 1 }
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -597,5 +604,6 @@ check "sshagent reuses a running agent, and otherwise shares one agent per user"
 check "conventionsupdate clones, refreshes, and keeps the copy when offline" conventionsupdate_clones_and_refreshes
 check "commit-msg hook runs the convention's check, then the project's own hook" commit_msg_hook_checks_messages
 check "prepare-commit-msg hook adds the footer, types and scopes, and warns about an old copy" prepare_commit_msg_hook_fills_message
+check "nvim has fugitive's :Git command" nvim_has_fugitive
 
 exit $(( failed > 0 ))
