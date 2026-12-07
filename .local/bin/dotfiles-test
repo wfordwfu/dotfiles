@@ -596,6 +596,15 @@ vconfigit_opens_dotfiles_in_fugitive() {
   return $rc
 }
 
+nvim_git_keys() {
+  (( $+commands[nvim] )) || { print "nvim not installed, skipping"; return 0 }
+  local out
+  out=$(nvim --headless \
+    "+lua local missing = {}; for _, k in ipairs({'gs','gd','gw','gc','gb','gl','gp'}) do if vim.fn.maparg('<Leader>' .. k, 'n') == '' then table.insert(missing, k) end end; io.stdout:write('missing=' .. table.concat(missing, ',') .. '\n')" \
+    +qa 2>/dev/null)
+  [[ $out == *'missing='$'\n'* || $out == *'missing=' ]] || { print -r -- "${out:-no output}"; return 1 }
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -630,5 +639,6 @@ check "commit-msg hook runs the convention's check, then the project's own hook"
 check "prepare-commit-msg hook adds the footer, types and scopes, and warns about an old copy" prepare_commit_msg_hook_fills_message
 check "nvim has fugitive's :Git command" nvim_has_fugitive
 check "vconfigit opens the dotfiles repo in fugitive" vconfigit_opens_dotfiles_in_fugitive
+check "nvim has git keys under <Leader>g" nvim_git_keys
 
 exit $(( failed > 0 ))

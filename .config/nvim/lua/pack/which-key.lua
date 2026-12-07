@@ -16,6 +16,7 @@ local groups = {
   t = "terminal",
   r = "run",
   m = "markdown",
+  g = "git",
 }
 
 for key, name in pairs(groups) do
