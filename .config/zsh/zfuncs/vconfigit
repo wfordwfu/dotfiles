@@ -1,0 +1,17 @@
+#!/usr/bin/env zsh
+# vconfigit: open the dotfiles repo (the bare repo at ~/.cfg) in fugitive's status window.
+#   vconfigit [nvim arguments...]
+# fugitive finds a repo by its .git folder, which the dotfiles don't have. So this sets
+# GIT_DIR and GIT_WORK_TREE for this Neovim only, and makes sure ~/.cfg names its work
+# tree (core.bare false, core.worktree), which fugitive reads to find the files.
+# Those two settings are a local change to ~/.cfg/config; the config alias works as before.
+vconfigit() {
+  local cfg=$HOME/.cfg
+  [[ -d $cfg ]] || { print -u2 "vconfigit: no dotfiles repo at $cfg"; return 1 }
+  (( $+commands[nvim] )) || { print -u2 "vconfigit: needs nvim"; return 1 }
+  if [[ $(command git --git-dir=$cfg config core.worktree) != $HOME ]]; then
+    command git --git-dir=$cfg config core.bare false &&
+      command git --git-dir=$cfg config core.worktree $HOME || return 1
+  fi
+  ( cd $HOME && GIT_DIR=$cfg GIT_WORK_TREE=$HOME command nvim +Git "$@" )
+}

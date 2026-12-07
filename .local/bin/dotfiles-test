@@ -572,6 +572,30 @@ nvim_has_fugitive() {
   [[ $out == *'git=2'* ]] || { print -r -- "${out:-no output}"; return 1 }
 }
 
+vconfigit_opens_dotfiles_in_fugitive() {
+  (( $+commands[nvim] )) || { print "nvim not installed, skipping"; return 0 }
+  local tmp out home zfuncs=$HOME/.config/zsh/zfuncs rc=0
+  local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  local -x XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config} XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+  tmp=${$(mktemp -d):A}  # :A resolves symlinks (macOS temp folders are under one), so paths compare exactly
+  home=$tmp/home
+  # A stand-in home whose dotfiles live in a bare repo at ~/.cfg, set up as the README does
+  mkdir -p $home
+  print "set nocompatible" > $home/.vimrc
+  command git init -q --bare $home/.cfg
+  command git --git-dir=$home/.cfg --work-tree=$home add .vimrc
+  command git --git-dir=$home/.cfg --work-tree=$home -c user.name=test -c user.email=test@example.com commit -qm one
+  print -r "io.stdout:write('dir=' .. vim.fn.FugitiveGitDir() .. ' tree=' .. vim.fn.FugitiveWorkTree() .. '\n')" > $tmp/probe.lua
+  out=$(HOME=$home XDG_STATE_HOME=$tmp/state; fpath=($zfuncs $fpath); autoload -Uz vconfigit
+    vconfigit --headless "+luafile $tmp/probe.lua" +qa 2>&1)
+  [[ $out == *"dir=$home/.cfg tree=$home"* ]] || { print -r -- "fugitive: ${out:-no output}"; rc=1 }
+  [[ $(command git --git-dir=$home/.cfg config core.bare) == false &&
+     $(command git --git-dir=$home/.cfg config core.worktree) == $home ]] ||
+    { print "settings not written to .cfg"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -605,5 +629,6 @@ check "conventionsupdate clones, refreshes, and keeps the copy when offline" con
 check "commit-msg hook runs the convention's check, then the project's own hook" commit_msg_hook_checks_messages
 check "prepare-commit-msg hook adds the footer, types and scopes, and warns about an old copy" prepare_commit_msg_hook_fills_message
 check "nvim has fugitive's :Git command" nvim_has_fugitive
+check "vconfigit opens the dotfiles repo in fugitive" vconfigit_opens_dotfiles_in_fugitive
 
 exit $(( failed > 0 ))
