@@ -450,6 +450,37 @@ sshagent_reuses_agent() {
   return $rc
 }
 
+conventionsupdate_clones_and_refreshes() {
+  local tmp out run copy rc=0
+  local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1  # ignore your git config and hooks
+  tmp=$(mktemp -d)
+  copy=$tmp/cache/conventions/${tmp#/}/src
+  run="fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz conventionsupdate; conventionsupdate"
+  # A local stand-in for the conventions repo, so the test needs no network
+  mkdir -p $tmp/src/git/commits/1
+  command git -C $tmp/src init -q
+  print one > $tmp/src/git/commits/1/types.yml
+  command git -C $tmp/src add -A
+  command git -C $tmp/src -c user.name=test -c user.email=test@example.com commit -qm one
+  # 1. A repo that isn't cached yet is cloned
+  out=$(XDG_CACHE_HOME=$tmp/cache zsh -f -c "$run file://${(q)tmp}/src" 2>&1)
+  [[ -f $copy/git/commits/1/types.yml && $(<$copy/git/commits/1/types.yml) == one ]] ||
+    { print -r -- "not cloned: $out"; rc=1 }
+  # 2. With no arguments, every cached copy is refreshed
+  print two > $tmp/src/git/commits/1/types.yml
+  command git -C $tmp/src -c user.name=test -c user.email=test@example.com commit -qam two
+  out=$(XDG_CACHE_HOME=$tmp/cache zsh -f -c "$run" 2>&1)
+  [[ -f $copy/git/commits/1/types.yml && $(<$copy/git/commits/1/types.yml) == two ]] ||
+    { print -r -- "not refreshed: $out"; rc=1 }
+  # 3. When the repo can't be reached, it fails, names the copy, and keeps it
+  mv $tmp/src $tmp/gone
+  out=$(XDG_CACHE_HOME=$tmp/cache zsh -f -c "$run; print status=\$?" 2>&1)
+  [[ $out == *"$copy"*"status=1" && -f $copy/git/commits/1/types.yml && $(<$copy/git/commits/1/types.yml) == two ]] ||
+    { print -r -- "offline copy not kept: $out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -479,5 +510,6 @@ check "coretools installs missing tools with brew, and skips quietly without it"
 check "bootstrap.sh parses, and does nothing outside Codespaces" bootstrap_sh_is_safe
 check "dotfiles_status skips untracked files in Codespaces, but still reports changes" dotfiles_status_quiet_in_codespaces
 check "sshagent reuses a running agent, and otherwise shares one agent per user" sshagent_reuses_agent
+check "conventionsupdate clones, refreshes, and keeps the copy when offline" conventionsupdate_clones_and_refreshes
 
 exit $(( failed > 0 ))

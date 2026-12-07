@@ -1,0 +1,35 @@
+#!/usr/bin/env zsh
+# conventionsupdate: keep local copies of conventions repos, the cache the commit hooks read.
+#   conventionsupdate [url...]
+# Clones each url that isn't cached yet, then refreshes every copy already in the cache,
+# so a copy first made for another repo (a work org's, say) stays fresh too.
+# A copy lives at ~/.cache/conventions/<url without its scheme or .git>, for example
+# ~/.cache/conventions/github.com/wfordwfu/conventions. A copy that can't be refreshed
+# is kept as it is, so the hooks still have something to read.
+# Runs in the background through zfuncs_periodic.
+conventionsupdate() {
+  local cache=${XDG_CACHE_HOME:-$HOME/.cache}/conventions
+  local url key copy rc=0
+  local -a cloned
+  for url in "$@"; do
+    key=${${url#*://}%.git}  # drop the scheme and .git
+    key=${key#*@}            # drop a user name (git@...)
+    key=${key/:/\/}          # git@host:owner/repo becomes host/owner/repo
+    key=${key#/}             # file:///path has an extra slash
+    copy=$cache/$key
+    [[ -d $copy ]] && continue
+    if command mkdir -p "${copy:h}" && command git clone --depth 1 --quiet "$url" "$copy"; then
+      cloned+=($copy)
+    else
+      print -u2 "conventionsupdate: couldn't clone $url into $copy"
+      rc=1
+    fi
+  done
+  for copy in $cache/**/.git(N/:h); do
+    (( ${cloned[(Ie)$copy]} )) && continue
+    command git -C "$copy" fetch --depth 1 --quiet origin HEAD &&
+      command git -C "$copy" reset --hard --quiet FETCH_HEAD ||
+      { print -u2 "conventionsupdate: couldn't refresh $copy; keeping it as it is"; rc=1 }
+  done
+  return $rc
+}

@@ -134,6 +134,8 @@ zfuncs_load zplugins && zfuncs_periodic plugins 1d --run zplugins update
 
 zfuncs_load nodeupdate && zfuncs_periodic node 7d --run nodeupdate
 
+zfuncs_load conventionsupdate && zfuncs_periodic conventions 1d --run conventionsupdate https://github.com/wfordwfu/conventions.git
+
 # Core tools: install any that are missing, in the background
 # (the groups in ~/.config/homebrew/groups hold the extras; see brewgroups).
 zfuncs_load coretools && zfuncs_periodic coretools 1d --run coretools
