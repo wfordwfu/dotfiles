@@ -1,0 +1,45 @@
+#!/usr/bin/env zsh
+# commit-msg: check the message against the commit convention, then run the project's own hook.
+# git runs this in every repo, because core.hooksPath points here (see config_template).
+# The convention comes from two git config settings, which a work config can override:
+#   commits.conventionRepo  the repo to clone (default https://github.com/wfordwfu/conventions.git)
+#   commits.conventionPath  the version folder inside it (default git/commits/1)
+# The check runs from the local copy that conventionsupdate keeps. With no copy and no way
+# to get one, the commit is refused. To skip the check once: git commit --no-verify.
+emulate -L zsh
+
+repo=$(command git config commits.conventionRepo) || repo=https://github.com/wfordwfu/conventions.git
+version=$(command git config commits.conventionPath) || version=git/commits/1
+
+# Where conventionsupdate keeps the copy: the same steps it uses to name a copy's folder.
+key=${${repo#*://}%.git}
+key=${key#*@}
+key=${key/:/\/}
+key=${key#/}
+check=${XDG_CACHE_HOME:-$HOME/.cache}/conventions/$key/$version/check.sh
+
+# No copy yet: try to get one.
+if [[ ! -x $check ]]; then
+  fpath=(${XDG_CONFIG_HOME:-$HOME/.config}/zsh/zfuncs $fpath)
+  autoload -Uz conventionsupdate
+  conventionsupdate $repo >/dev/null 2>&1
+fi
+if [[ ! -x $check ]]; then
+  print -u2 "commit-msg: there's no local copy of the commit convention from $repo,"
+  print -u2 "and it couldn't be cloned (no network?), so the commit was refused."
+  print -u2 "Try again once you're online, or skip the check once with: git commit --no-verify"
+  exit 1
+fi
+
+if ! "$check" "$1"; then
+  print -u2 "commit-msg: the commit was refused. Your message is saved; to edit it and try again:"
+  print -u2 "  git commit -e -F ${1:a}"
+  exit 1
+fi
+
+# Run the project's own commit-msg hook, which core.hooksPath would otherwise skip.
+own=$(command git rev-parse --git-common-dir)/hooks/commit-msg
+own=${own:a}
+if [[ -x $own && $own != ${0:a} ]]; then
+  exec $own "$@"
+fi

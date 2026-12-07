@@ -481,6 +481,38 @@ conventionsupdate_clones_and_refreshes() {
   return $rc
 }
 
+commit_msg_hook_checks_messages() {
+  local tmp out copy rc=0
+  local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CACHE_HOME
+  local -a git
+  tmp=$(mktemp -d)
+  XDG_CACHE_HOME=$tmp/cache
+  copy=$XDG_CACHE_HOME/conventions/${tmp#/}/conventions
+  # A stand-in convention copy, whose check accepts only messages starting with "good"
+  mkdir -p $copy/git/commits/1
+  print -l '#!/bin/sh' 'grep -q "^good" "$1" || { echo "stub check: rejected"; exit 1; }' > $copy/git/commits/1/check.sh
+  chmod +x $copy/git/commits/1/check.sh
+  # A project whose own commit-msg hook leaves a mark when it runs
+  command git init -q $tmp/project
+  print -l '#!/bin/sh' 'touch "$(dirname "$0")/../../own-hook-ran"' > $tmp/project/.git/hooks/commit-msg
+  chmod +x $tmp/project/.git/hooks/commit-msg
+  git=(command git -C $tmp/project -c core.hooksPath=$HOME/.config/git/hooks
+    -c commits.conventionRepo=file://$tmp/conventions
+    -c user.name=test -c user.email=test@example.com)
+  # 1. A message the check accepts is committed, and the project's own hook still runs
+  out=$("${git[@]}" commit -q --allow-empty -m "good message" 2>&1) && [[ -f $tmp/project/own-hook-ran ]] ||
+    { print -r -- "good message: $out"; rc=1 }
+  # 2. A message the check rejects isn't committed, and the reason is shown
+  out=$("${git[@]}" commit -q --allow-empty -m "bad message" 2>&1) && { print "bad message was committed"; rc=1 }
+  [[ $out == *"stub check: rejected"* ]] || { print -r -- "bad message: $out"; rc=1 }
+  # 3. With no copy of the convention and no way to get one, commits are refused
+  rm -rf $copy
+  out=$("${git[@]}" commit -q --allow-empty -m "good message" 2>&1) && { print "committed with no convention copy"; rc=1 }
+  [[ $out == *"file://$tmp/conventions"* ]] || { print -r -- "no copy: $out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -511,5 +543,6 @@ check "bootstrap.sh parses, and does nothing outside Codespaces" bootstrap_sh_is
 check "dotfiles_status skips untracked files in Codespaces, but still reports changes" dotfiles_status_quiet_in_codespaces
 check "sshagent reuses a running agent, and otherwise shares one agent per user" sshagent_reuses_agent
 check "conventionsupdate clones, refreshes, and keeps the copy when offline" conventionsupdate_clones_and_refreshes
+check "commit-msg hook runs the convention's check, then the project's own hook" commit_msg_hook_checks_messages
 
 exit $(( failed > 0 ))
