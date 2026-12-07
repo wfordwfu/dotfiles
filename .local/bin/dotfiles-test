@@ -513,6 +513,58 @@ commit_msg_hook_checks_messages() {
   return $rc
 }
 
+prepare_commit_msg_hook_fills_message() {
+  local tmp out copy old rc=0
+  local -a footers
+  local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CACHE_HOME
+  local hook=$HOME/.config/git/hooks/prepare-commit-msg
+  local link=https://example.com/conventions/tree/main/git/commits/1
+  zmodload zsh/datetime
+  tmp=$(mktemp -d)
+  XDG_CACHE_HOME=$tmp/cache
+  copy=$XDG_CACHE_HOME/conventions/${tmp#/}/conventions
+  # A stand-in convention copy with two types, refreshed just now
+  mkdir -p $copy/.git $copy/git/commits/1
+  print -l 'types:' '  - key: feat' '    description: Adds a new capability.' \
+    '  - key: fix' '    description: Corrects behavior that was wrong.' > $copy/git/commits/1/types.yml
+  touch $copy/.git/FETCH_HEAD
+  # A project that points at the stand-in and has used one scope
+  command git init -q $tmp/project
+  command git -C $tmp/project config commits.conventionRepo file://$tmp/conventions
+  command git -C $tmp/project config commits.conventionLink $link
+  command git -C $tmp/project -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m "fix(zsh): earlier change"
+  # 1. A new message in the editor: room for the header, the footer, then types and scopes as comments
+  print -l "" "# Please enter the commit message for your changes." > $tmp/msg
+  (cd $tmp/project && $hook $tmp/msg) 2>&1
+  out=$(<$tmp/msg)
+  [[ $out == $'\n\ncommits-convention: '$link$'\n#'* && $out == *"feat"*"Adds a new capability."* &&
+    $out == *$'\n#'*"zsh"* && $out == *"# Please enter"* && $out != *"days old"* ]] ||
+    { print -r -- "editor: $out"; rc=1 }
+  # 2. A message given with -m gets the footer and no comments
+  print "feat: add a thing" > $tmp/msg
+  (cd $tmp/project && $hook $tmp/msg message) 2>&1
+  out=$(<$tmp/msg)
+  [[ $out == "feat: add a thing"$'\n\ncommits-convention: '$link ]] || { print -r -- "-m: $out"; rc=1 }
+  # 3. Amending a message that has the footer doesn't add a second one
+  (cd $tmp/project && $hook $tmp/msg commit HEAD) 2>&1
+  out=$(<$tmp/msg)
+  footers=(${(M)${(f)out}:#commits-convention:*})
+  (( $#footers == 1 )) || { print -r -- "amend: $out"; rc=1 }
+  # 4. Merge messages are left alone
+  print "Merge branch 'topic'" > $tmp/msg
+  (cd $tmp/project && $hook $tmp/msg merge) 2>&1
+  [[ $(<$tmp/msg) == "Merge branch 'topic'" ]] || { print -r -- "merge: $(<$tmp/msg)"; rc=1 }
+  # 5. A copy that hasn't refreshed in over 7 days adds a warning to the comments
+  strftime -s old %Y%m%d%H%M $(( EPOCHSECONDS - 10 * 86400 ))
+  touch -t $old $copy/.git/FETCH_HEAD
+  print -l "" "# Please enter the commit message for your changes." > $tmp/msg
+  (cd $tmp/project && $hook $tmp/msg) 2>&1
+  out=$(<$tmp/msg)
+  [[ $out == *$'\n#'*"days old"* ]] || { print -r -- "old copy: $out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -544,5 +596,6 @@ check "dotfiles_status skips untracked files in Codespaces, but still reports ch
 check "sshagent reuses a running agent, and otherwise shares one agent per user" sshagent_reuses_agent
 check "conventionsupdate clones, refreshes, and keeps the copy when offline" conventionsupdate_clones_and_refreshes
 check "commit-msg hook runs the convention's check, then the project's own hook" commit_msg_hook_checks_messages
+check "prepare-commit-msg hook adds the footer, types and scopes, and warns about an old copy" prepare_commit_msg_hook_fills_message
 
 exit $(( failed > 0 ))

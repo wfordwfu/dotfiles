@@ -1,0 +1,77 @@
+#!/usr/bin/env zsh
+# prepare-commit-msg: fill in the commit message before the editor opens.
+# git runs this in every repo, because core.hooksPath points here (see config_template).
+#   A new message gets room for the header, the commits-convention footer, and comments
+#   listing the types and the scopes this repo has used. git drops the comment lines.
+#   A message given with -m gets just the footer. Merge and squash messages are left alone.
+# Settings (a work config can override them):
+#   commits.conventionRepo  the repo the types come from (default https://github.com/wfordwfu/conventions.git)
+#   commits.conventionPath  the version folder inside it (default git/commits/1)
+#   commits.conventionLink  the link written in the footer (default that folder on GitHub)
+emulate -L zsh
+zmodload zsh/datetime
+zmodload -F zsh/stat b:zstat
+
+msg=$1
+kind=${2:-}  # how git started the message: empty (editor), message (-m), template, merge, squash or commit
+[[ $kind == (merge|squash) ]] && exit 0
+
+repo=$(command git config commits.conventionRepo) || repo=https://github.com/wfordwfu/conventions.git
+version=$(command git config commits.conventionPath) || version=git/commits/1
+link=$(command git config commits.conventionLink) || link=https://github.com/wfordwfu/conventions/tree/main/git/commits/1
+footer="commits-convention: $link"
+
+# Where conventionsupdate keeps the copy: the same steps it uses to name a copy's folder.
+key=${${repo#*://}%.git}
+key=${key#*@}
+key=${key/:/\/}
+key=${key#/}
+copy=${XDG_CACHE_HOME:-$HOME/.cache}/conventions/$key
+
+# The comment block: types with their descriptions, scopes used here, and a warning
+# if the copy hasn't refreshed in over 7 days.
+block=()
+types=$copy/$version/types.yml
+if [[ -r $types ]]; then
+  block+=("# Types (from $link):")
+  name=""
+  for line in "${(@f)$(<$types)}"; do
+    if [[ $line =~ '^[[:space:]]*-[[:space:]]+key:[[:space:]]*([^[:space:]#]+)' ]]; then
+      name=$match[1]
+    elif [[ -n $name && $line =~ '^[[:space:]]+description:[[:space:]]*(.*)$' ]]; then
+      block+=("#   ${(r:9:)name} $match[1]")
+      name=""
+    fi
+  done
+else
+  block+=("# There's no local copy of the convention from $repo yet; the commit-msg hook will try to get one.")
+fi
+scopes=()
+for subject in "${(@f)$(command git log --max-count=500 --format=%s 2>/dev/null)}"; do
+  [[ $subject =~ '^[a-z]+\(([^)]+)\)!?:' ]] && scopes+=($match[1])
+done
+if (( $#scopes )); then
+  block+=("# Scopes used in this repo: ${(j:, :)${(ou)scopes}}")
+else
+  block+=("# No scopes used in this repo yet.")
+fi
+stamp=$copy/.git/FETCH_HEAD
+[[ -e $stamp ]] || stamp=$copy/.git/HEAD
+if [[ -e $stamp ]] && zstat -A mtime +mtime $stamp; then
+  days=$(( (EPOCHSECONDS - mtime[1]) / 86400 ))
+  (( days > 7 )) && block+=("# Warning: this copy of the convention is $days days old; the daily refresh may be failing. Refresh it with: conventionsupdate")
+fi
+
+lines=("${(@f)$(<$msg)}")
+content=(${lines:#\#*})  # lines that aren't comments or blank
+
+if (( $#content )); then
+  # A message already written (-m, amend, a template): add the footer where git puts trailers.
+  command git interpret-trailers --in-place --if-exists doNothing --trailer "$footer" $msg
+  [[ $kind == message ]] && exit 0  # no editor opens, so no comments
+  print -rl -- "${block[@]}" >> $msg
+else
+  # A new message: an empty first line for the header, a blank line, the footer, then comments.
+  while (( $#lines )) && [[ -z $lines[1] ]]; do shift lines; done
+  print -rl -- "" "" "$footer" "${block[@]}" "${lines[@]}" > $msg
+fi
