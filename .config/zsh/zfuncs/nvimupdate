@@ -1,17 +1,15 @@
 #!/usr/bin/env zsh
 # nvimupdate: update Neovim's plugins (vim.pack) without the review screen.
-# Runs in the background through zfuncs_periodic. Changes land in
-# ~/.config/nvim/nvim-pack-lock.json, so `config diff` shows what moved.
+#   nvimupdate                 update now, clearing any hold
+#   nvimupdate auto            the background run (zfuncs_periodic): skips while a hold is
+#                              under 30 days old; an older hold expires and is cleared
+#   nvimupdate restore [date]  put back the newest saved lockfile, or the newest from that
+#                              date (e.g. 2026-11-25), match the plugins to it, and hold
+#                              background updates for 30 days
 # Before each update, the current lockfile is saved to ~/.local/state/nvim/pack-lock/,
 # named by date and time; the newest four are kept, and an unchanged lockfile isn't saved again.
-# To undo an update: config checkout -- ~/.config/nvim/nvim-pack-lock.json,
-# then in Neovim run :lua vim.pack.update(nil, { offline = true, target = 'lockfile' })
-nvimupdate() {
-  (( $+commands[nvim] )) || return 0
-  zmodload zsh/datetime
-  zmodload -F zsh/files b:zf_rm
-  local lock=${XDG_CONFIG_HOME:-$HOME/.config}/nvim/nvim-pack-lock.json
-  local dir=${XDG_STATE_HOME:-$HOME/.local/state}/nvim/pack-lock
+
+_nvimupdate_update() {
   local name
   local -a snaps
   if [[ -f $lock ]]; then
@@ -26,3 +24,50 @@ nvimupdate() {
   fi
   command nvim --headless "+lua vim.pack.update(nil, { force = true })" +qa
 }
+
+_nvimupdate_restore() {
+  local want=${1:-}
+  local -a snaps all
+  snaps=($dir/${want}*.json(N))
+  if (( ! $#snaps )); then
+    all=($dir/*.json(N:t:r))
+    print -u2 "nvimupdate: no saved lockfile${want:+ from $want}. Saved:"
+    print -u2 -l -- ${${all/#/  }:-  (none)}
+    return 1
+  fi
+  command cat $snaps[-1] > $lock || return 1
+  command mkdir -p ${hold:h}
+  : >| $hold
+  print "nvimupdate: restored the plugins to ${snaps[-1]:t:r}."
+  print "nvimupdate: background updates are held for 30 days; run nvimupdate to update sooner."
+  command nvim --headless "+lua vim.pack.update(nil, { target = 'lockfile', force = true })" +qa
+}
+
+nvimupdate() {
+  (( $+commands[nvim] )) || return 0
+  zmodload zsh/datetime
+  zmodload -F zsh/files b:zf_rm
+  zmodload -F zsh/stat b:zstat
+  local lock=${XDG_CONFIG_HOME:-$HOME/.config}/nvim/nvim-pack-lock.json
+  local dir=${XDG_STATE_HOME:-$HOME/.local/state}/nvim/pack-lock
+  local hold=${XDG_STATE_HOME:-$HOME/.local/state}/nvim/pack-hold
+  local -a mtime
+  case ${1:-} in
+    restore)
+      _nvimupdate_restore ${2:-} ;;
+    auto)
+      if [[ -e $hold ]] && zstat -A mtime +mtime $hold && (( EPOCHSECONDS - mtime[1] < 30 * 86400 )); then
+        return 0
+      fi
+      zf_rm -f -- $hold
+      _nvimupdate_update ;;
+    "")
+      zf_rm -f -- $hold
+      _nvimupdate_update ;;
+    *)
+      print -u2 "usage: nvimupdate [auto | restore [date]]"
+      return 2 ;;
+  esac
+}
+
+nvimupdate "$@"
