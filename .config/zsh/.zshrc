@@ -130,6 +130,8 @@ zfuncs_periodic dotfiles-wide 30d dotfiles_status --wide
 
 zfuncs_load nvimupdate && zfuncs_periodic nvim 7d --run nvimupdate
 
+zfuncs_load emacsupdate && zfuncs_periodic emacs 7d --run emacsupdate
+
 zfuncs_load tmuxsetup && zfuncs_periodic tmux 1d --run tmuxsetup
 
 zfuncs_load zplugins && zfuncs_periodic plugins 1d --run zplugins update

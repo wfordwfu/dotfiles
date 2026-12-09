@@ -1,0 +1,21 @@
+#!/usr/bin/env zsh
+# emacsupdate: install and upgrade the Emacs packages init.el selects (package-selected-packages).
+# Only those packages are upgraded (their dependencies follow as they need), never
+# everything, which would replace parts of Emacs itself with archive copies.
+# Runs in the background through zfuncs_periodic; Emacs itself never installs at startup.
+# Packages land in ~/.local/share/emacs/elpa (see early-init.el).
+# To start over: rm -rf ~/.local/share/emacs/elpa, then run emacsupdate.
+emacsupdate() {
+  (( $+commands[emacs] )) || return 0
+  local dir=${XDG_CONFIG_HOME:-$HOME/.config}/emacs
+  command emacs --batch -l $dir/early-init.el -l $dir/init.el --eval '(progn
+    (package-initialize)
+    (setq package-install-upgrade-built-in t)
+    (package-refresh-contents)
+    (package-install-selected-packages t)
+    (dolist (name package-selected-packages)
+      (let ((available (cadr (assq name package-archive-contents))))
+        (when (and available
+                   (not (package-installed-p name (package-desc-version available))))
+          (package-upgrade name)))))'
+}

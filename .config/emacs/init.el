@@ -19,6 +19,10 @@
 (setq custom-file (expand-file-name "custom.el" my-state-dir))
 (load custom-file t t)
 
+;; Packages to have installed. emacsupdate installs and upgrades these in the
+;; background; set after custom.el loads, so this list wins.
+(setq package-selected-packages '(magit))
+
 ;; Magit's menus (transient) remember history and settings; keep them with the rest of the state.
 (setq transient-history-file (expand-file-name "transient/history.el" my-state-dir)
       transient-levels-file (expand-file-name "transient/levels.el" my-state-dir)

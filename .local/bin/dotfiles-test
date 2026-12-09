@@ -631,6 +631,33 @@ emacs_init_keeps_files_out_of_config() {
   return $rc
 }
 
+emacsupdate_installs_selected_packages() {
+  local tmp out rc=0
+  tmp=$(mktemp -d)
+  mkdir $tmp/bin
+  print -l '#!/bin/sh' "printf '%s\n' \"\$@\" >> $tmp/emacs.log" > $tmp/bin/emacs
+  chmod +x $tmp/bin/emacs
+  local load="fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz emacsupdate"
+  # 1. On a machine without Emacs, it does nothing and succeeds
+  PATH=/usr/bin:/bin zsh -f -c "$load && emacsupdate" >/dev/null 2>&1 || { print "failed on a machine without emacs"; rc=1 }
+  # 2. With Emacs, it runs batch mode with both config files, installs the selected
+  #    packages, and upgrades only those (never everything, which would replace parts of Emacs)
+  PATH=$tmp/bin:/usr/bin:/bin zsh -f -c "$load && emacsupdate" >/dev/null 2>&1
+  out=$(<$tmp/emacs.log 2>/dev/null)
+  [[ $out == *"--batch"*"early-init.el"*"init.el"*"package-install-selected-packages"* &&
+     $out != *"package-upgrade-all"* ]] ||
+    { print -r -- "a fake emacs wasn't asked to install and upgrade only the selected packages: $out"; rc=1 }
+  # 3. init.el selects Magit (checked with the real Emacs, when it's installed)
+  if (( $+commands[emacs] )); then
+    out=$(XDG_STATE_HOME=$tmp/state XDG_DATA_HOME=$tmp/data command emacs --batch \
+      -l $HOME/.config/emacs/early-init.el -l $HOME/.config/emacs/init.el \
+      --eval '(princ (format "selected=%s\n" package-selected-packages))' 2>&1)
+    [[ $out == *"selected=("*"magit"* ]] || { print -r -- "init.el doesn't select magit: $out"; rc=1 }
+  fi
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -668,5 +695,6 @@ check "vconfigit opens the dotfiles repo in fugitive" vconfigit_opens_dotfiles_i
 check "nvim has git keys under <Leader>g" nvim_git_keys
 check "typing emacs or aspell points to the emacs brew group" emacs_group_suggested
 check "emacs init keeps backups, settings and packages out of the config folder" emacs_init_keeps_files_out_of_config
+check "emacsupdate installs the packages init.el selects" emacsupdate_installs_selected_packages
 
 exit $(( failed > 0 ))
