@@ -755,6 +755,15 @@ nvimupdate_restore_and_hold() {
   return $rc
 }
 
+nvim_lockfile_not_tracked() {
+  local lock=$HOME/.config/nvim/nvim-pack-lock.json
+  if cfg ls-files --error-unmatch $lock >/dev/null 2>&1; then
+    print "the plugin lockfile is still tracked; it changes on every machine, so pulls conflict"
+    return 1
+  fi
+  cfg check-ignore -q $lock || { print "the plugin lockfile isn't ignored, so it shows as untracked"; return 1 }
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -796,5 +805,6 @@ check "emacsupdate installs the packages init.el selects" emacsupdate_installs_s
 check "lconfigit opens the dotfiles repo in lazygit" lconfigit_opens_dotfiles_in_lazygit
 check "nvimupdate saves the lockfile before updating and keeps the newest four" nvimupdate_snapshots_before_updating
 check "nvimupdate restore puts back a snapshot and holds background updates for 30 days" nvimupdate_restore_and_hold
+check "nvim's plugin lockfile is machine-local: untracked and ignored" nvim_lockfile_not_tracked
 
 exit $(( failed > 0 ))

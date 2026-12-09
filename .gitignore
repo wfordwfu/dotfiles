@@ -13,3 +13,5 @@
 # Homebrew bundle lockfiles: machine-specific
 .config/homebrew/**/*.lock.json
 
+# Neovim's plugin lockfile: each machine updates its own (see nvimupdate)
+.config/nvim/nvim-pack-lock.json
