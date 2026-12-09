@@ -1,0 +1,12 @@
+#!/usr/bin/env zsh
+# lconfigit: open the dotfiles repo (the bare repo at ~/.cfg) in lazygit.
+#   lconfigit [lazygit arguments...]
+# lazygit takes the repo's paths as flags, so nothing else needs setting up.
+# Untracked files don't show (showUntrackedFiles is off for the dotfiles);
+# add new ones with: gitenv add
+lconfigit() {
+  local cfg=$HOME/.cfg
+  [[ -d $cfg ]] || { print -u2 "lconfigit: no dotfiles repo at $cfg"; return 1 }
+  (( $+commands[lazygit] )) || { print -u2 "lconfigit: needs lazygit: brewgroups install git"; return 1 }
+  command lazygit --git-dir=$cfg --work-tree=$HOME "$@"
+}

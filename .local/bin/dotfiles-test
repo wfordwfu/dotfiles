@@ -658,6 +658,27 @@ emacsupdate_installs_selected_packages() {
   return $rc
 }
 
+lconfigit_opens_dotfiles_in_lazygit() {
+  local tmp out home zfuncs=$HOME/.config/zsh/zfuncs rc=0
+  tmp=${$(mktemp -d):A}  # :A resolves symlinks (macOS temp folders are under one), so paths compare exactly
+  home=$tmp/home
+  mkdir -p $home/.cfg $tmp/bin
+  # A fake lazygit that logs its arguments, one per line
+  print -l '#!/bin/sh' "printf '%s\n' \"\$@\" >> $tmp/lazygit.log" > $tmp/bin/lazygit
+  chmod +x $tmp/bin/lazygit
+  local load="fpath=(${(q)zfuncs} \$fpath); autoload -Uz lconfigit"
+  # 1. Without lazygit, it says where to get it and fails
+  out=$(HOME=$home PATH=/usr/bin:/bin zsh -f -c "$load; lconfigit; print status=\$?" 2>&1)
+  [[ $out == *"brewgroups install git"*"status=1" ]] || { print -r -- "without lazygit: $out"; rc=1 }
+  # 2. With lazygit, it opens the dotfiles repo and passes extra arguments along
+  HOME=$home PATH=$tmp/bin:/usr/bin:/bin zsh -f -c "$load; lconfigit --debug" >/dev/null 2>&1
+  out=$([[ -f $tmp/lazygit.log ]] && print -r -- "$(<$tmp/lazygit.log)")
+  [[ $out == "--git-dir=$home/.cfg"$'\n'"--work-tree=$home"$'\n'"--debug" ]] ||
+    { print -r -- "lazygit wasn't opened on the dotfiles: $out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -696,5 +717,6 @@ check "nvim has git keys under <Leader>g" nvim_git_keys
 check "typing emacs or aspell points to the emacs brew group" emacs_group_suggested
 check "emacs init keeps backups, settings and packages out of the config folder" emacs_init_keeps_files_out_of_config
 check "emacsupdate installs the packages init.el selects" emacsupdate_installs_selected_packages
+check "lconfigit opens the dotfiles repo in lazygit" lconfigit_opens_dotfiles_in_lazygit
 
 exit $(( failed > 0 ))
