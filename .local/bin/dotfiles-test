@@ -679,6 +679,39 @@ lconfigit_opens_dotfiles_in_lazygit() {
   return $rc
 }
 
+nvimupdate_snapshots_before_updating() {
+  local tmp rc=0 zfuncs=$HOME/.config/zsh/zfuncs
+  local -a snaps
+  tmp=$(mktemp -d)
+  local lock=$tmp/config/nvim/nvim-pack-lock.json dir=$tmp/state/nvim/pack-lock
+  mkdir -p $tmp/config/nvim $dir $tmp/bin
+  print old > $lock
+  # Five older snapshots, so there's something to prune
+  for d in 01 02 03 04 05; do print "older $d" > $dir/2026-01-$d-000000.json; done
+  # A fake nvim whose "update" rewrites the lockfile
+  print -l '#!/bin/sh' 'echo new > "$XDG_CONFIG_HOME/nvim/nvim-pack-lock.json"' > $tmp/bin/nvim
+  chmod +x $tmp/bin/nvim
+  local run="fpath=(${(q)zfuncs} \$fpath); autoload -Uz nvimupdate; nvimupdate"
+  local -a env=(XDG_CONFIG_HOME=$tmp/config XDG_STATE_HOME=$tmp/state PATH=$tmp/bin:/usr/bin:/bin)
+  # 1. Before updating, the current lockfile is saved, and only the newest four snapshots are kept
+  env $env zsh -f -c "$run" >/dev/null 2>&1
+  snaps=($dir/*.json(N:t))
+  [[ $(<$lock) == new && $#snaps == 4 && $snaps[1] == 2026-01-03-000000.json && $(<$dir/$snaps[-1]) == old ]] ||
+    { print -r -- "snapshot: lock=$(<$lock) snapshots=${snaps[*]}"; rc=1 }
+  # 2. A lockfile that matches the newest snapshot adds no new one
+  print old > $lock
+  env $env zsh -f -c "$run" >/dev/null 2>&1
+  snaps=($dir/*.json(N:t))
+  [[ $#snaps == 4 && $snaps[1] == 2026-01-03-000000.json ]] || { print -r -- "unchanged: snapshots=${snaps[*]}"; rc=1 }
+  # 3. With no lockfile yet, it still updates, with no snapshot and no error
+  rm $lock
+  env $env zsh -f -c "$run" >/dev/null 2>&1 || { print "failed with no lockfile"; rc=1 }
+  snaps=($dir/*.json(N:t))
+  [[ -f $lock && $#snaps == 4 ]] || { print -r -- "no lockfile: snapshots=${snaps[*]}"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -718,5 +751,6 @@ check "typing emacs or aspell points to the emacs brew group" emacs_group_sugges
 check "emacs init keeps backups, settings and packages out of the config folder" emacs_init_keeps_files_out_of_config
 check "emacsupdate installs the packages init.el selects" emacsupdate_installs_selected_packages
 check "lconfigit opens the dotfiles repo in lazygit" lconfigit_opens_dotfiles_in_lazygit
+check "nvimupdate saves the lockfile before updating and keeps the newest four" nvimupdate_snapshots_before_updating
 
 exit $(( failed > 0 ))

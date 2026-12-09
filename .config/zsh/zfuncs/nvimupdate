@@ -2,9 +2,27 @@
 # nvimupdate: update Neovim's plugins (vim.pack) without the review screen.
 # Runs in the background through zfuncs_periodic. Changes land in
 # ~/.config/nvim/nvim-pack-lock.json, so `config diff` shows what moved.
+# Before each update, the current lockfile is saved to ~/.local/state/nvim/pack-lock/,
+# named by date and time; the newest four are kept, and an unchanged lockfile isn't saved again.
 # To undo an update: config checkout -- ~/.config/nvim/nvim-pack-lock.json,
 # then in Neovim run :lua vim.pack.update(nil, { offline = true, target = 'lockfile' })
 nvimupdate() {
   (( $+commands[nvim] )) || return 0
+  zmodload zsh/datetime
+  zmodload -F zsh/files b:zf_rm
+  local lock=${XDG_CONFIG_HOME:-$HOME/.config}/nvim/nvim-pack-lock.json
+  local dir=${XDG_STATE_HOME:-$HOME/.local/state}/nvim/pack-lock
+  local name
+  local -a snaps
+  if [[ -f $lock ]]; then
+    snaps=($dir/*.json(N))  # oldest first: the names sort by date and time
+    if (( ! $#snaps )) || [[ "$(<$lock)" != "$(<$snaps[-1])" ]]; then
+      strftime -s name %Y-%m-%d-%H%M%S $EPOCHSECONDS
+      command mkdir -p $dir
+      [[ -e $dir/$name.json ]] || command cat $lock > $dir/$name.json
+    fi
+    snaps=($dir/*.json(N))
+    (( $#snaps > 4 )) && zf_rm -f -- $snaps[1,-5]
+  fi
   command nvim --headless "+lua vim.pack.update(nil, { force = true })" +qa
 }
