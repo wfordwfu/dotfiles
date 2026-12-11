@@ -35,6 +35,21 @@ I may come across a better solution in the future, but prior to this I would wri
 - `.config/nvim/` keeps its own settings and keymaps free of plugins. Each plugin is one file in `lua/pack/`, loaded on its own with Neovim's built-in `vim.pack`, so a broken plugin is reported and skipped instead of breaking the editor. Settings for one file type live in `after/ftplugin/<filetype>.lua`.
 - `.config/homebrew/groups/` splits tools into small groups (`everyday`, `k8s`, `cloud`, …), each a Brewfile. A handful of core tools (starship, zoxide, direnv, fnm, uv, pipx, wget) are installed by `.zshrc` itself if they're missing; everything else comes from the groups.
 - `.local/bin/` holds standalone scripts like `dotfiles-test` and `bmks`.
+- `.config/git/hooks/` holds the git hooks every repo on the machine uses (see Conventions and commits).
+- `.config/emacs/` is a small Emacs setup: everything Emacs writes on its own goes to the XDG state and data folders, never the config folder.
+
+## Conventions and commits
+
+Conventions this repo follows, starting with commit messages, live in [wfordwfu/conventions](https://github.com/wfordwfu/conventions), each with references to where it comes from. Commits here follow its [commit convention](https://github.com/wfordwfu/conventions/tree/main/git/commits/1).
+
+Two git hooks in `.config/git/hooks/` apply it to every repo on the machine (`core.hooksPath` points there):
+
+- `prepare-commit-msg` fills in the footer, and lists the types and the scopes
+  the repo has used as comments in the editor.
+- `commit-msg` checks the message and refuses one that doesn't follow the
+  convention, saying why. `git commit --no-verify` skips it once.
+
+The hooks read a local copy of conventions that `conventionsupdate` keeps in `~/.cache/conventions/`, so committing never waits on the network. Any tool that runs `git commit` gets them: the shell, lazygit (`C` opens the editor), fugitive in Neovim, or Magit in Emacs. For the dotfiles themselves, `vconfigit` opens fugitive and `lconfigit` opens lazygit.
 
 ## Homebrew groups
 
@@ -57,19 +72,11 @@ zsh: command not found: k9s
 
 ## Keeping it current
 
-These run in the background when a new shell opens, never more than their interval:
-
-| Task | How often | What it does |
-| --- | --- | --- |
-| `dotfiles-test` | daily | runs the checks below |
-| `zplugins update` | daily | clones or pulls the zsh plugins |
-| `tmuxsetup` | daily | clones or pulls tpm |
-| `nvimupdate` | weekly | updates Neovim plugins; changes show up in `nvim-pack-lock.json` |
-| `nodeupdate` | weekly | keeps fnm's default Node on the newest LTS |
+Background tasks are the `zfuncs_periodic … --run` lines near the end of `.zshrc`: each runs when a new shell opens, at most once per its interval, and each function's header says what it does. They include the plugin updaters for zsh, tmux, Neovim and Emacs, Node's LTS, the conventions cache, and `dotfiles-test`.
 
 - If a task fails, the next shell says so and shows where the log is. To re-run it, delete its `.stamp` file in `~/.local/state/zsh/periodic/`.
-- New shells also mention any uncommitted changes in the repo, for example a lockfile a background task updated. Review with `config diff`, then commit.
-- To undo a Neovim plugin update: `config checkout -- ~/.config/nvim/nvim-pack-lock.json`, then in Neovim run `:lua vim.pack.update(nil, { offline = true, target = 'lockfile' })`.
+- New shells also mention any uncommitted changes in the repo. Review with `config diff`, then commit.
+- Neovim's plugin lockfile is kept per machine, not in the repo. Before each update, `nvimupdate` saves it to `~/.local/state/nvim/pack-lock/`. `nvimupdate restore` goes back to the last saved one and holds background updates for 30 days; `nvimupdate` by hand updates sooner.
 - Once a month, a new shell reminds you to run `dotfiles_status --wide`, which lists anything untracked in `.config` and `.local`. Day to day, only `.config/zsh`, `.config/nvim` and `.local/bin` are checked. Files that should stay out go in `.gitignore`, or in `~/.cfg/info/exclude` for anything that shouldn't be public.
 
 ## Testing
@@ -103,6 +110,7 @@ Markdown buffers get spell checking, folding by heading (`za`), and soft wrappin
 
 ## Reference
 
+- [conventions](https://github.com/wfordwfu/conventions): the conventions this repo follows
 - [GitHub does dotfiles](https://dotfiles.github.io)
 - [How to Store Dotfiles](https://atlassian.com/git/tutorials/dotfiles)
 - [XDG Base Directory](https://wiki.archlinux.org/title/XDG_Base_Directory)
