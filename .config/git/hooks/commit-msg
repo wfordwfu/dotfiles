@@ -4,8 +4,10 @@
 # The convention comes from two git config settings, which a work config can override:
 #   commits.conventionRepo  the repo to clone (default https://github.com/wfordwfu/conventions.git)
 #   commits.conventionPath  the version folder inside it (default git/commits/1)
-# The check runs from the local copy that conventionsupdate keeps. With no copy and no way
-# to get one, the commit is refused. To skip the check once: git commit --no-verify.
+# The check runs from the local copy that conventionsupdate keeps: the version's program
+# when it's installed there (conventionsupdate installs released programs), or else the
+# version's check.sh. With neither, and no way to get a copy, the commit is refused.
+# To skip the check once: git commit --no-verify.
 emulate -L zsh
 
 repo=$(command git config commits.conventionRepo) || repo=https://github.com/wfordwfu/conventions.git
@@ -16,22 +18,37 @@ key=${${repo#*://}%.git}
 key=${key#*@}
 key=${key/:/\/}
 key=${key#/}
-check=${XDG_CACHE_HOME:-$HOME/.cache}/conventions/$key/$version/check.sh
+folder=${XDG_CACHE_HOME:-$HOME/.cache}/conventions/$key/$version
+
+# find_check sets check to the command that checks a message: the version's program
+# (the binary beside its source, in the folder with a go.mod), or else its check.sh.
+find_check() {
+  local -a programs=($folder/*/go.mod(N:h))
+  if (( $#programs )) && [[ -x $programs[1]/${programs[1]:t} ]]; then
+    check=($programs[1]/${programs[1]:t} check)
+  elif [[ -x $folder/check.sh ]]; then
+    check=($folder/check.sh)
+  else
+    check=()
+  fi
+}
 
 # No copy yet: try to get one.
-if [[ ! -x $check ]]; then
+find_check
+if (( ! $#check )); then
   fpath=(${XDG_CONFIG_HOME:-$HOME/.config}/zsh/zfuncs $fpath)
   autoload -Uz conventionsupdate
   conventionsupdate $repo >/dev/null 2>&1
+  find_check
 fi
-if [[ ! -x $check ]]; then
+if (( ! $#check )); then
   print -u2 "commit-msg: there's no local copy of the commit convention from $repo,"
   print -u2 "and it couldn't be cloned (no network?), so the commit was refused."
   print -u2 "Try again once you're online, or skip the check once with: git commit --no-verify"
   exit 1
 fi
 
-if ! "$check" "$1"; then
+if ! $check "$1"; then
   print -u2 "commit-msg: the commit was refused. Your message is saved; to edit it and try again:"
   print -u2 "  git commit -e -F ${1:a}"
   exit 1

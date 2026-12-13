@@ -488,10 +488,14 @@ commit_msg_hook_checks_messages() {
   tmp=$(mktemp -d)
   XDG_CACHE_HOME=$tmp/cache
   copy=$XDG_CACHE_HOME/conventions/${tmp#/}/conventions
-  # A stand-in convention copy, whose check accepts only messages starting with "good"
-  mkdir -p $copy/git/commits/1
+  # A stand-in convention copy: a program and a check.sh, each accepting only messages
+  # starting with "good", and each rejecting in its own words
+  mkdir -p $copy/git/commits/1/git-commits-v1
+  print "module example" > $copy/git/commits/1/git-commits-v1/go.mod
+  print -l '#!/bin/sh' '[ "$1" = check ] || exit 2' 'grep -q "^good" "$2" || { echo "stub program: rejected"; exit 1; }' \
+    > $copy/git/commits/1/git-commits-v1/git-commits-v1
   print -l '#!/bin/sh' 'grep -q "^good" "$1" || { echo "stub check: rejected"; exit 1; }' > $copy/git/commits/1/check.sh
-  chmod +x $copy/git/commits/1/check.sh
+  chmod +x $copy/git/commits/1/git-commits-v1/git-commits-v1 $copy/git/commits/1/check.sh
   # A project whose own commit-msg hook leaves a mark when it runs
   command git init -q $tmp/project
   print -l '#!/bin/sh' 'touch "$(dirname "$0")/../../own-hook-ran"' > $tmp/project/.git/hooks/commit-msg
@@ -502,10 +506,14 @@ commit_msg_hook_checks_messages() {
   # 1. A message the check accepts is committed, and the project's own hook still runs
   out=$("${git[@]}" commit -q --allow-empty -m "good message" 2>&1) && [[ -f $tmp/project/own-hook-ran ]] ||
     { print -r -- "good message: $out"; rc=1 }
-  # 2. A message the check rejects isn't committed, and the reason is shown
+  # 2. With the program installed, it does the checking
   out=$("${git[@]}" commit -q --allow-empty -m "bad message" 2>&1) && { print "bad message was committed"; rc=1 }
-  [[ $out == *"stub check: rejected"* ]] || { print -r -- "bad message: $out"; rc=1 }
-  # 3. With no copy of the convention and no way to get one, commits are refused
+  [[ $out == *"stub program: rejected"* ]] || { print -r -- "with the program: $out"; rc=1 }
+  # 3. Without the program, check.sh does
+  rm -rf $copy/git/commits/1/git-commits-v1
+  out=$("${git[@]}" commit -q --allow-empty -m "bad message" 2>&1) && { print "bad message was committed"; rc=1 }
+  [[ $out == *"stub check: rejected"* ]] || { print -r -- "with check.sh only: $out"; rc=1 }
+  # 4. With no copy of the convention and no way to get one, commits are refused
   rm -rf $copy
   out=$("${git[@]}" commit -q --allow-empty -m "good message" 2>&1) && { print "committed with no convention copy"; rc=1 }
   [[ $out == *"file://$tmp/conventions"* ]] || { print -r -- "no copy: $out"; rc=1 }
