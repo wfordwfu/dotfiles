@@ -886,6 +886,20 @@ conventionsupdate_installs_released_programs() {
   return $rc
 }
 
+git_hooks_executable() {
+  local hook line rc=0
+  local -a tracked
+  for hook in $HOME/.config/git/hooks/*(N); do
+    [[ -x $hook ]] || { print "${hook:t} isn't executable here, so git skips it; fix: chmod +x $hook"; rc=1 }
+  done
+  tracked=(${(f)"$(cfg ls-files -s -- $HOME/.config/git/hooks)"})
+  for line in $tracked; do
+    [[ $line == 100755* ]] ||
+      { print "${line##*/} is tracked without its executable bit, so fresh clones skip it; fix: chmod +x it, then config add it"; rc=1 }
+  done
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -929,5 +943,6 @@ check "nvimupdate saves the lockfile before updating and keeps the newest four" 
 check "nvimupdate restore puts back a snapshot and holds background updates for 30 days" nvimupdate_restore_and_hold
 check "nvim's plugin lockfile is machine-local: untracked and ignored" nvim_lockfile_not_tracked
 check "conventionsupdate installs each program's newest release, verified" conventionsupdate_installs_released_programs
+check "git hooks are executable, here and in the repo" git_hooks_executable
 
 exit $(( failed > 0 ))
