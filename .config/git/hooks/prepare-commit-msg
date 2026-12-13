@@ -4,10 +4,12 @@
 #   A new message gets room for the header, the commits-convention footer, and comments
 #   listing the types and the scopes this repo has used. git drops the comment lines.
 #   A message given with -m gets just the footer. Merge and squash messages are left alone.
+#   When it can, it first asks for a new message's first line (see "The helper" below).
 # Settings (a work config can override them):
 #   commits.conventionRepo  the repo the types come from (default https://github.com/wfordwfu/conventions.git)
 #   commits.conventionPath  the version folder inside it (default git/commits/1)
 #   commits.conventionLink  the link written in the footer (default that folder on GitHub)
+#   commits.prompt          false to never ask for the first line (default true)
 emulate -L zsh
 zmodload zsh/datetime
 zmodload -F zsh/stat b:zstat
@@ -60,6 +62,22 @@ stamp=$copy/.git/FETCH_HEAD
 if [[ -e $stamp ]] && zstat -A mtime +mtime $stamp; then
   days=$(( (EPOCHSECONDS - mtime[1]) / 86400 ))
   (( days > 7 )) && block+=("# Warning: this copy of the convention is $days days old; the daily refresh may be failing. Refresh it with: conventionsupdate")
+fi
+
+# The helper: for a new message (or one started from a commit template, which write
+# leaves alone if the template has text of its own), ask for its first line with the convention version's
+# program (its write command), when the program is installed, there's a terminal to ask
+# in, and git wasn't started by an editor (fugitive sets NVIM, Magit sets INSIDE_EMACS),
+# whose screen the questions would land on. commits.prompt false turns this off. If the
+# helper stops without writing (Ctrl-D, say), the message gets the usual layout below.
+# CONVENTIONS_TTY names the terminal to ask in (default /dev/tty); the tests set it.
+prompt=$(command git config --bool commits.prompt) || prompt=true
+tty=${CONVENTIONS_TTY:-/dev/tty}
+if [[ ( -z $kind || $kind == template ) && $prompt == true && -z ${NVIM:-} && -z ${INSIDE_EMACS:-} ]]; then
+  programs=($copy/$version/*/go.mod(N:h))
+  if (( $#programs )) && [[ -x $programs[1]/${programs[1]:t} ]] && { : <$tty >$tty } 2>/dev/null; then
+    $programs[1]/${programs[1]:t} write $msg <$tty >$tty 2>&1 || true
+  fi
 fi
 
 lines=("${(@f)$(<$msg)}")

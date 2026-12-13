@@ -525,11 +525,13 @@ prepare_commit_msg_hook_fills_message() {
   local tmp out copy old rc=0
   local -a footers
   local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CACHE_HOME
+  local -x CONVENTIONS_TTY NVIM= INSIDE_EMACS=  # no terminal, and not inside an editor, unless a case says so
   local hook=$HOME/.config/git/hooks/prepare-commit-msg
   local link=https://example.com/conventions/tree/main/git/commits/1
   zmodload zsh/datetime
   tmp=$(mktemp -d)
   XDG_CACHE_HOME=$tmp/cache
+  CONVENTIONS_TTY=$tmp/no-such-terminal
   copy=$XDG_CACHE_HOME/conventions/${tmp#/}/conventions
   # A stand-in convention copy with two types, refreshed just now
   mkdir -p $copy/.git $copy/git/commits/1
@@ -569,6 +571,57 @@ prepare_commit_msg_hook_fills_message() {
   (cd $tmp/project && $hook $tmp/msg) 2>&1
   out=$(<$tmp/msg)
   [[ $out == *$'\n#'*"days old"* ]] || { print -r -- "old copy: $out"; rc=1 }
+
+  # The helper (git-commits-v1 write) stands in here as a program that puts a fixed first
+  # line on top of the message. Like the real one, it refuses a message that already has
+  # text; it also fails when STUB_FAIL is set
+  mkdir -p $copy/git/commits/1/git-commits-v1
+  print "module example" > $copy/git/commits/1/git-commits-v1/go.mod
+  print -l '#!/bin/sh' '[ "$1" = write ] || exit 2' '[ -n "$STUB_FAIL" ] && exit 1' \
+    'grep -qv -e "^#" -e "^$" "$2" && exit 1' \
+    '{ echo "feat: from the helper"; cat "$2"; } > "$2.new" && mv "$2.new" "$2"' \
+    > $copy/git/commits/1/git-commits-v1/git-commits-v1
+  chmod +x $copy/git/commits/1/git-commits-v1/git-commits-v1
+  fresh() { print -l "" "# Please enter the commit message for your changes." > $tmp/msg }
+  # 6. With a terminal to ask in, a new message gets its first line from the helper, then the footer
+  fresh
+  (cd $tmp/project && CONVENTIONS_TTY=/dev/null $hook $tmp/msg) 2>&1
+  out=$(<$tmp/msg)
+  [[ $out == "feat: from the helper"$'\n\ncommits-convention: '$link$'\n'* && $out == *"Adds a new capability."* ]] ||
+    { print -r -- "helper: $out"; rc=1 }
+  # 7. Without a terminal, it isn't asked: the message gets the layout from case 1
+  fresh
+  (cd $tmp/project && $hook $tmp/msg) 2>&1
+  [[ $(<$tmp/msg) == $'\n\ncommits-convention: '$link* ]] || { print -r -- "no terminal: $(<$tmp/msg)"; rc=1 }
+  # 8. Inside Neovim or Emacs (fugitive, Magit), where questions would land on the editor's screen, it isn't asked
+  fresh
+  (cd $tmp/project && NVIM=/tmp/nvim.sock CONVENTIONS_TTY=/dev/null $hook $tmp/msg) 2>&1
+  [[ $(<$tmp/msg) == $'\n\ncommits-convention: '$link* ]] || { print -r -- "inside Neovim: $(<$tmp/msg)"; rc=1 }
+  fresh
+  (cd $tmp/project && INSIDE_EMACS=30.1,comint CONVENTIONS_TTY=/dev/null $hook $tmp/msg) 2>&1
+  [[ $(<$tmp/msg) == $'\n\ncommits-convention: '$link* ]] || { print -r -- "inside Emacs: $(<$tmp/msg)"; rc=1 }
+  # 9. commits.prompt set to false turns the questions off
+  command git -C $tmp/project config commits.prompt false
+  fresh
+  (cd $tmp/project && CONVENTIONS_TTY=/dev/null $hook $tmp/msg) 2>&1
+  [[ $(<$tmp/msg) == $'\n\ncommits-convention: '$link* ]] || { print -r -- "turned off: $(<$tmp/msg)"; rc=1 }
+  command git -C $tmp/project config --unset commits.prompt
+  # 10. If the helper stops without writing (Ctrl-D, say), the message gets the layout from case 1
+  fresh
+  (cd $tmp/project && STUB_FAIL=1 CONVENTIONS_TTY=/dev/null $hook $tmp/msg) 2>&1
+  [[ $(<$tmp/msg) == $'\n\ncommits-convention: '$link* ]] || { print -r -- "helper stopped: $(<$tmp/msg)"; rc=1 }
+  # 11. Messages given with -m aren't asked about, even with a terminal
+  print "feat: add a thing" > $tmp/msg
+  (cd $tmp/project && CONVENTIONS_TTY=/dev/null $hook $tmp/msg message) 2>&1
+  [[ $(<$tmp/msg) == "feat: add a thing"$'\n\ncommits-convention: '$link ]] || { print -r -- "-m with a terminal: $(<$tmp/msg)"; rc=1 }
+  # 12. With a commit template that's only comments (git calls the message "template"), it's still asked
+  fresh
+  (cd $tmp/project && CONVENTIONS_TTY=/dev/null $hook $tmp/msg template) 2>&1
+  [[ $(<$tmp/msg) == "feat: from the helper"$'\n'* ]] || { print -r -- "comment-only template: $(<$tmp/msg)"; rc=1 }
+  # 13. A template with text of its own is left for you to fill in
+  print -l "Summary of the change" "" "# Please enter the commit message for your changes." > $tmp/msg
+  (cd $tmp/project && CONVENTIONS_TTY=/dev/null $hook $tmp/msg template) 2>&1
+  [[ $(<$tmp/msg) == "Summary of the change"$'\n'* ]] || { print -r -- "template with text: $(<$tmp/msg)"; rc=1 }
   rm -rf $tmp
   return $rc
 }
