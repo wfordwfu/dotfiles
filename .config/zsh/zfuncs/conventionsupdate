@@ -6,8 +6,88 @@
 # A copy lives at ~/.cache/conventions/<url without its scheme or .git>, for example
 # ~/.cache/conventions/github.com/wfordwfu/conventions. A copy that can't be refreshed
 # is kept as it is, so the hooks still have something to read.
+# Then, in every copy, each Go program (a folder with a go.mod) gets its newest release
+# installed beside its source, as <folder>/<folder name>: the binary for this machine,
+# checked against the release's checksums, with its version kept in
+# <folder>/.installed-version. A download that fails or doesn't match is not installed,
+# and the program already there is kept. Installing needs curl, and shasum or sha256sum.
 # Runs in the background through zfuncs_periodic.
+
+# _conventionsupdate_platform: set os, arch and hash (the checksum command) in the
+# caller, or say what's missing and fail. Only needed once something is to be installed.
+_conventionsupdate_platform() {
+  (( $+commands[curl] )) || { print -u2 "conventionsupdate: installing released programs needs curl"; return 1 }
+  if (( $+commands[shasum] )); then
+    hash=(command shasum -a 256)
+  elif (( $+commands[sha256sum] )); then
+    hash=(command sha256sum)
+  else
+    print -u2 "conventionsupdate: installing released programs needs shasum or sha256sum"
+    return 1
+  fi
+  case $OSTYPE in
+    darwin*) os=darwin ;;
+    linux*) os=linux ;;
+    *) print -u2 "conventionsupdate: no released programs for $OSTYPE"; return 1 ;;
+  esac
+  case $CPUTYPE in
+    arm64|aarch64) arch=arm64 ;;
+    x86_64|amd64) arch=amd64 ;;
+    *) print -u2 "conventionsupdate: no released programs for $CPUTYPE"; return 1 ;;
+  esac
+}
+
+# _conventionsupdate_programs <copy>: install the newest release of each program in a copy.
+_conventionsupdate_programs() {
+  local copy=$1 mod dir rel name tag remote url os arch tmp asset want got line rc=0
+  local -a tags hash
+  for mod in $copy/**/go.mod(N); do
+    dir=${mod:h}
+    rel=${dir#$copy/}
+    name=${dir:t}
+    # The newest release: the folder's version tags, sorted numerically (v1.10.0 after v1.2.0)
+    tags=(${${(f)"$(command git -C $copy ls-remote --tags --refs origin "refs/tags/$rel/v*" 2>/dev/null)"}##*/})
+    (( $#tags )) || continue
+    tag=${${(n)tags}[-1]}
+    [[ -x $dir/$name && -f $dir/.installed-version && "$(<$dir/.installed-version)" == $tag ]] && continue
+
+    [[ -n $os ]] || _conventionsupdate_platform || return 1
+    if [[ -z $remote ]]; then
+      remote=$(command git -C $copy remote get-url origin) || return 1
+      remote=${remote%.git}
+    fi
+    asset=$name-$os-$arch
+    url=$remote/releases/download/${rel//\//%2F}%2F$tag  # the tag's slashes are written %2F
+    tmp=$(command mktemp -d) || { rc=1; continue }
+    if ! command curl -fsSL -o $tmp/$asset "$url/$asset" ||
+       ! command curl -fsSL -o $tmp/checksums "$url/$name-checksums.txt"; then
+      print -u2 "conventionsupdate: couldn't download $rel $tag; keeping the program already there"
+      rc=1
+    else
+      # The checksum file has one "<checksum>  <file name>" line per file
+      want=""
+      for line in "${(@f)$(<$tmp/checksums)}"; do
+        [[ $line == *"  $asset" ]] && want=${line%% *}
+      done
+      got=$($hash $tmp/$asset)
+      got=${got%% *}
+      if [[ -z $want || $got != $want ]]; then
+        print -u2 "conventionsupdate: $rel $tag doesn't match its checksum (expected '${want:-none listed}', got '$got'); keeping the program already there"
+        rc=1
+      else
+        command chmod +x $tmp/$asset &&
+          command mv -f $tmp/$asset $dir/$name &&
+          print -r -- $tag >| $dir/.installed-version ||
+          { print -u2 "conventionsupdate: couldn't install $rel $tag"; rc=1 }
+      fi
+    fi
+    zf_rm -rf -- $tmp
+  done
+  return $rc
+}
+
 conventionsupdate() {
+  zmodload -F zsh/files b:zf_rm
   local cache=${XDG_CACHE_HOME:-$HOME/.cache}/conventions
   local url key copy rc=0
   local -a cloned
@@ -31,5 +111,10 @@ conventionsupdate() {
       command git -C "$copy" reset --hard --quiet FETCH_HEAD ||
       { print -u2 "conventionsupdate: couldn't refresh $copy; keeping it as it is"; rc=1 }
   done
+  for copy in $cache/**/.git(N/:h); do
+    _conventionsupdate_programs $copy || rc=1
+  done
   return $rc
 }
+
+conventionsupdate "$@"

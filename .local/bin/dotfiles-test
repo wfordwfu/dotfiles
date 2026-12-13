@@ -764,6 +764,67 @@ nvim_lockfile_not_tracked() {
   cfg check-ignore -q $lock || { print "the plugin lockfile isn't ignored, so it shows as untracked"; return 1 }
 }
 
+conventionsupdate_installs_released_programs() {
+  local tmp out run copy prog os arch rc=0
+  local -a hash env
+  local -x GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1  # ignore your git config and hooks
+  tmp=$(mktemp -d)
+  copy=$tmp/cache/conventions/${tmp#/}/src
+  prog=$copy/git/commits/1/git-commits-v1
+  case $OSTYPE in darwin*) os=darwin ;; *) os=linux ;; esac
+  case $CPUTYPE in arm64|aarch64) arch=arm64 ;; *) arch=amd64 ;; esac
+  if (( $+commands[shasum] )); then hash=(shasum -a 256); else hash=(sha256sum); fi
+  # A stand-in conventions repo with one Go program
+  mkdir -p $tmp/src/git/commits/1/git-commits-v1 $tmp/assets $tmp/bin
+  print "module example" > $tmp/src/git/commits/1/git-commits-v1/go.mod
+  command git -C $tmp/src init -q
+  command git -C $tmp/src add -A
+  command git -C $tmp/src -c user.name=test -c user.email=test@example.com commit -qm one
+  # Publishes a version: tags it, and writes its four binaries and checksum file
+  publish() {
+    local v=$1 o a
+    command git -C $tmp/src -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m $v
+    command git -C $tmp/src tag git/commits/1/git-commits-v1/$v
+    rm -f $tmp/assets/*(N)
+    for o in linux darwin; do
+      for a in amd64 arm64; do
+        print -l '#!/bin/sh' "echo $v $o-$a" > $tmp/assets/git-commits-v1-$o-$a
+      done
+    done
+    (cd $tmp/assets && $hash git-commits-v1-* > git-commits-v1-checksums.txt)
+  }
+  # A fake curl: serves release files by name and logs each request
+  print -l '#!/bin/sh' \
+    'while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done' \
+    "echo \"\$1\" >> $tmp/curl.log" \
+    "cp \"$tmp/assets/\${1##*/}\" \"\$out\"" > $tmp/bin/curl
+  chmod +x $tmp/bin/curl
+  run="fpath=(${(q)HOME}/.config/zsh/zfuncs \$fpath); autoload -Uz conventionsupdate; conventionsupdate"
+  env=(XDG_CACHE_HOME=$tmp/cache PATH=$tmp/bin:$PATH)
+  # 1. It installs this machine's binary beside its source, and records the version
+  publish v1.2.0
+  out=$(env $env zsh -f -c "$run file://${(q)tmp}/src; print status=\$?" 2>&1)
+  [[ -x $prog/git-commits-v1 && $($prog/git-commits-v1) == "v1.2.0 $os-$arch" &&
+     $(<$prog/.installed-version) == v1.2.0 ]] 2>/dev/null ||
+    { print -r -- "the released program wasn't installed: $out"; print -r -- "curl was asked for:"; cat $tmp/curl.log 2>/dev/null; rc=1 }
+  # 2. Already up to date: nothing is downloaded
+  rm -f $tmp/curl.log
+  env $env zsh -f -c "$run" >/dev/null 2>&1
+  [[ ! -e $tmp/curl.log ]] || { print "downloaded again though nothing changed"; rc=1 }
+  # 3. A newer release replaces it, and v1.10.0 counts as newer than v1.2.0
+  publish v1.10.0
+  env $env zsh -f -c "$run" >/dev/null 2>&1
+  [[ $($prog/git-commits-v1 2>/dev/null) == "v1.10.0 $os-$arch" ]] || { print "the newer release wasn't installed"; rc=1 }
+  # 4. A download that doesn't match its checksum is refused, keeping the program it has
+  publish v1.11.0
+  print -l '#!/bin/sh' 'echo tampered' > $tmp/assets/git-commits-v1-$os-$arch
+  out=$(env $env zsh -f -c "$run; print status=\$?" 2>&1)
+  [[ $out == *checksum*"status=1" && $($prog/git-commits-v1 2>/dev/null) == "v1.10.0 $os-$arch" ]] ||
+    { print -r -- "a tampered download wasn't refused: $out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -806,5 +867,6 @@ check "lconfigit opens the dotfiles repo in lazygit" lconfigit_opens_dotfiles_in
 check "nvimupdate saves the lockfile before updating and keeps the newest four" nvimupdate_snapshots_before_updating
 check "nvimupdate restore puts back a snapshot and holds background updates for 30 days" nvimupdate_restore_and_hold
 check "nvim's plugin lockfile is machine-local: untracked and ignored" nvim_lockfile_not_tracked
+check "conventionsupdate installs each program's newest release, verified" conventionsupdate_installs_released_programs
 
 exit $(( failed > 0 ))
