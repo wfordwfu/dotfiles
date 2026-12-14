@@ -37,13 +37,17 @@ zfuncs_periodic() {
   local seconds=$(( ${match[1]} * ${unit[${match[2]}]} ))
   local dir=${XDG_STATE_HOME:-$HOME/.local/state}/zsh/periodic
   local stamp=$dir/$name.stamp rc_file=$dir/$name.rc log=$dir/$name.log last=0
+  # A failed run's output is copied here, so the next run can't overwrite it
+  local failed=$dir/$name.failed.log shown
 
   zmodload zsh/datetime
   command mkdir -p "$dir" || return 1
   [[ -r $stamp ]] && last=$(<$stamp)
 
   if [[ -r $rc_file && $(<$rc_file) != 0 ]]; then
-    print -u2 "zfuncs_periodic: last '$name' run failed, see $log"
+    shown=$failed
+    [[ -r $failed ]] || shown=$log  # a failure from before failed logs were kept
+    print -u2 "zfuncs_periodic: last '$name' run failed, see $shown"
     print -u2 "zfuncs_periodic: to re-run it in the next shell: rm $stamp"
   fi
 
@@ -51,7 +55,11 @@ zfuncs_periodic() {
   print -r -- $EPOCHSECONDS >| $stamp
 
   if (( run )); then
-    { "$@"; print -r -- $? >| $rc_file } >| $log 2>&1 &!
+    {
+      "$@" >| $log 2>&1
+      print -r -- $? >| $rc_file
+      [[ $(<$rc_file) == 0 ]] || command cat $log >| $failed
+    } &!
   else
     print "$name: due. Run: $*"
   fi

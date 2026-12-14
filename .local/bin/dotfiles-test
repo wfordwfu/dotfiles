@@ -900,6 +900,27 @@ git_hooks_executable() {
   return $rc
 }
 
+periodic_keeps_failed_run_log() {
+  local tmp out log rc=0
+  tmp=$(mktemp -d)
+  local boot="source ${(q)HOME}/.config/zsh/bootstrap.zsh"
+  # 1. A shell whose background run fails, with a recognizable message
+  XDG_STATE_HOME=$tmp zsh -f -c "$boot
+    zfuncs_periodic f 1s --run sh -c 'echo the-real-error; exit 1'
+    sleep 1" >/dev/null 2>&1
+  sleep 1  # let the 1-second interval pass
+  # 2. The next shell warns about it, and starts a run that succeeds
+  out=$(XDG_STATE_HOME=$tmp zsh -f -c "$boot
+    zfuncs_periodic f 1s --run echo fine
+    sleep 1" 2>&1)
+  # The log the warning names must still hold the failed run's output
+  log=${${(M)${(f)out}:#*, see *}##*, see }
+  [[ -n $log && -r $log && $(<$log) == *the-real-error* ]] ||
+    { print -r -- "the failed run's output was lost: $out"; rc=1 }
+  rm -rf $tmp
+  return $rc
+}
+
 check "dotfiles repo found at ~/.cfg" repo_found
 check "no hard-coded home or Homebrew paths" no_hardcoded_paths
 check ".zshenv only sets environment variables" zshenv_only_exports
@@ -944,5 +965,6 @@ check "nvimupdate restore puts back a snapshot and holds background updates for 
 check "nvim's plugin lockfile is machine-local: untracked and ignored" nvim_lockfile_not_tracked
 check "conventionsupdate installs each program's newest release, verified" conventionsupdate_installs_released_programs
 check "git hooks are executable, here and in the repo" git_hooks_executable
+check "zfuncs_periodic keeps a failed run's output until you've seen it" periodic_keeps_failed_run_log
 
 exit $(( failed > 0 ))
